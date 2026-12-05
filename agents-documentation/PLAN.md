@@ -16,3 +16,4 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 - [-] **M6: Live verification.** Dropped 2026-12-04 by the human in favour of the real run (D8). Run the Live set only if the real run shows a problem.
 - [x] **M7: Release 1.0.0.** ISO names and Pshelly's choices confirmed 2026-12-04 (D4, D7); the real run succeeded and the human is merging and publishing 1.0.0 (2026-12-04).
 - [x] **M8: Create the lab VMs.** The human ran the script on `ZA-XPS-8940` on 2026-12-04; both VMs were created to the build sheet (verified with `Get-VM`). OS installs continue in the lab plan.
+- [ ] **M9: Release 1.0.1, checkpoints off.** Decided 2026-12-05 (D9). Plan: [plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md](plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md) (variant 1, the only one). Not started.

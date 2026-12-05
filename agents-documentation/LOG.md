@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05
+
+- Agents: consultant
+- The consultant found `OZO Linux Lab AlmaLinux` set to `CheckpointType Production` (Debian: Standard), although 1.0.0 sets Standard. Who changed it is unknown.
+- The human decided 1.0.1 turns checkpoints off, hard-coded, and leaves the existing VMs as they are (D9). The plan was approved and is in `plans/`. No code changed.
+- Work happens on the existing published `development` branch, whose content matched `main` (1.0.0).
+
 ## 2026-12-04
 
 - Agents: consultant, Pshelly, Commela, Lawra, Contesta

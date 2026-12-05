@@ -13,6 +13,8 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 - **Live tests** (opt-in, **never run yet**): elevated, on a disposable Hyper-V host: `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Container (New-PesterContainer -Path .\Tests\Live -Data @{ ISOPath = '<real iso>' }) -Tag Live`. `HyperVSwitch` can also be passed in `-Data`. They create `OZO Linux Lab Test <8 hex>` in a temp folder, never start it, and remove only what they made (exact `-eq` name matches).
 - Tooling on `ZA-XPS-8940`: Pester 6.2.0 (5.x untested), PSScriptAnalyzer 1.25.0, OZOFiles 1.1.0, OZOLogger 1.1.0, PowerShell 7.6.10 and 5.1.26100. **Verified** 2026-12-04.
 - On `ZA-XPS-8940` the human's account is in **Hyper-V Administrators**, so an unmocked Hyper-V call works **without** elevation. The test safety layers below exist for that reason. **Verified** 2026-12-04 (Contesta).
+- **The real lab VMs have drifted from 1.0.0's settings:** on 2026-12-05 `OZO Linux Lab AlmaLinux` had `CheckpointType` **Production** (the script sets Standard), and `OZO Linux Lab Debian` had Standard. Neither had checkpoints. Nested virtualization was on for AlmaLinux. **Verified** 2026-12-05 with `Get-VM` and `Get-VMSnapshot`. Who changed it is unknown. The human chose to leave both as they are (D9). Lab-wide notes are in `~/Git/Orchestrator/claude/labs/ozo-lab-host.md`.
+- **Not yet verified:** that `Set-VM` accepts `-CheckpointType Disabled` together with `-AutomaticCheckpointsEnabled $false`, which 1.0.1 relies on. **Hypothesis** (expected to work); the Live set or a real run will show.
 
 ## Architecture and key facts
 

@@ -66,3 +66,10 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** The human skips `Tests/Live` and runs the script for real on `ZA-XPS-8940` after committing. They'll report any issues ("no news is good news"). The boot-ISO edit got a single unit-runner run, not a full audit.
 - **Why:** Decided by the human. The change was minor, and a real run on the lab host exercises the same Hyper-V calls.
 - **Revisit if:** the real run shows a problem. Then run the Live set before the fix ships.
+
+## D9: Checkpoints off from 1.0.1 (2026-12-05)
+
+- **Decision:** From 1.0.1, the script creates both VMs with `-CheckpointType Disabled`, hard-coded, with no switch to restore checkpoints. `-AutomaticCheckpointsEnabled $false` stays. The two VMs already on `ZA-XPS-8940` are left as they are.
+- **Alternatives:** keep Standard checkpoints and one "clean baseline" checkpoint per VM (D4 and the Linux lab build sheet); Disabled by default with an opt-in `-EnableCheckpoints` switch; changing the existing VMs with `Set-VM` now.
+- **Why:** Decided by the human. The lab is rebuilt rather than rolled back, as with the AD lab VMs and the RPMBuild VMs, which all have checkpoints disabled. No switch means no extra public parameter to support. Supersedes D4's "the lab wants one deliberate baseline checkpoint" (D4's "automatic checkpoints off" still holds). Prompted by finding the AlmaLinux VM set to Production checkpoints on 2026-12-05, which doesn't match the script.
+- **Revisit if:** rebuilding and reinstalling becomes too slow for destructive tests.
