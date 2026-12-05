@@ -2,7 +2,15 @@
 
 Newest first. Use 3–6 lines per session.
 
-## 2026-12-05
+## 2026-12-05 (repo created; phase 1 reviews)
+
+- Agents: consultant, Pshelly, Linny, Dinny, Commela, Lawra, Contesta
+- The human decided to merge the AD and Linux create-VMs scripts here (D10-D12). Repo created and seeded from OZO-Linux-Lab-Create-VMs; `main` and `development` published.
+- Read-only phase 1 reviews; findings condensed in `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`.
+- Contesta baseline: 102/102 on 7.6.10 and 5.1, exit 0. Linny corrected the brief: the Linux VMs run with Secure Boot off.
+- Phase 2 waits on the human's answers to STATUS.md's open questions.
+
+## 2026-12-05 (in OZO-Linux-Lab-Create-VMs, before the seed)
 
 - Agents: consultant
 - The consultant found `OZO Linux Lab AlmaLinux` set to `CheckpointType Production` (Debian: Standard), although 1.0.0 sets Standard. Who changed it is unknown.

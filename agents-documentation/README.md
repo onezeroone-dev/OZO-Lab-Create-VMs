@@ -1,6 +1,6 @@
-# Agent documentation: OZO Linux Lab Create VMs
+# Agent documentation: OZO Lab Create VMs
 
-A single PowerShell script, `ozo-linux-lab-create-vms.ps1`, to be published to the PowerShell Gallery. It creates the two Hyper-V Generation 2 VMs for the OZO Linux Lab, `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian`, on the `OZO AD Lab NAT` switch, following the build sheet in `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`. It assumes the Hyper-V environment from the OZO AD Lab's [Part III: Installation Prerequisites](https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/). It's modelled on the sibling OZO-AD-Lab-Create-VMs, raised to the current standards.
+A single PowerShell script to be published to the PowerShell Gallery as `ozo-lab-create-vms`. It creates the Hyper-V VMs for either OZO Lab: with `-AD`, the Windows AD domain controller and client; with `-Linux`, `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian`. It replaces `OZO-AD-Lab-Create-VMs` and `OZO-Linux-Lab-Create-VMs` (decided by the human 2026-12-05; see DECISIONS D10-D12). Its history was seeded from `OZO-Linux-Lab-Create-VMs` on 2026-12-05, so the script is still `ozo-linux-lab-create-vms.ps1` until phase 2 renames it.
 
 These files carry project state between sessions. They're written for an
 agent, but they're readable by the operator. They're maintained by the
@@ -25,7 +25,8 @@ Approved plans are kept in [plans/](plans/), named
 - [../ozo-linux-lab-create-vms.ps1](../ozo-linux-lab-create-vms.ps1): the script, with comment-based help and `PSScriptInfo`.
 - [../Tests/](../Tests/): Pester suite (`Unit/`, `Support/`, opt-in `Live/`) and the runner `Invoke-UnitTests.ps1`.
 - Lab plan shared across projects: `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md` (build sheet and decisions; private, don't link it from public docs).
-- Sibling: `~/Git/Orchestrator/OZO-AD-Lab-Create-VMs` (the model for this script).
+- Replaced repos: `~/Git/Orchestrator/OZO-AD-Lab-Create-VMs` (AD settings come from its script) and `~/Git/Orchestrator/OZO-Linux-Lab-Create-VMs` (the seed).
+- OZO Lab global project, decisions and release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; phase 1 review findings: `REWORK-PHASE1-REVIEW.md` in the same folder.
 
 ## Project handoff rules
 
@@ -43,4 +44,6 @@ list, so keep it accurate and don't remove past contributors.
 - Pshelly: PowerShell script, Pester suite, mutation testing
 - Commela: comments, comment-based help, README and CHANGELOG
 - Contesta: test audit and independent runs
-- Lawra: licensing, copyright and trademark review
+- Lawra: licensing, copyright and trademark review; merge licensing review (2026-12-05)
+- Linny: Hyper-V host, lab networking and Linux VM settings review for the merge (2026-12-05)
+- Dinny: operator-experience and Windows client review for the merge (2026-12-05)

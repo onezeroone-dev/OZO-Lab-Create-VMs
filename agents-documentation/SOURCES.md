@@ -11,3 +11,4 @@
 | [AlmaLinux OS trademark usage policy](https://almalinux.org/p/the-almalinux-os-trademark-usage-policy/) | 2026-12-04 | Nominative use OK; non-endorsement statement | Current (ownership wording inconsistent on their site) |
 | [The Linux Mark (Linux Foundation)](https://www.linuxfoundation.org/legal/the-linux-mark) | 2026-12-04 | Linux® attribution line; low exposure for a descriptive name | Current |
 | AlmaLinux and Debian ISO file names | 2026-12-04 | `AlmaLinux-10.3-x86_64-boot.iso` and `debian-13.8.0-amd64-netinst.iso` confirmed by the human | Current |
+- **Active Directory Lab write-up, 8 posts** (https://onezeroone.dev/active-directory-lab-part-i-introduction/ onwards; read 2026-12-05). Post 6 ("Create the Virtual Machines") documents the AD VM settings the `-AD` mode must reproduce. Changes the posts need are journalled in `~/Git/Orchestrator/claude/global-projects/ozo-lab/WRITEUP-JOURNAL.md`.

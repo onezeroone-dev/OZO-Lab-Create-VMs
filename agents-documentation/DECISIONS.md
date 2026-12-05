@@ -73,3 +73,23 @@ supersedes the old one, and note that in the old entry.
 - **Alternatives:** keep Standard checkpoints and one "clean baseline" checkpoint per VM (D4 and the Linux lab build sheet); Disabled by default with an opt-in `-EnableCheckpoints` switch; changing the existing VMs with `Set-VM` now.
 - **Why:** Decided by the human. The lab is rebuilt rather than rolled back, as with the AD lab VMs and the RPMBuild VMs, which all have checkpoints disabled. No switch means no extra public parameter to support. Supersedes D4's "the lab wants one deliberate baseline checkpoint" (D4's "automatic checkpoints off" still holds). Prompted by finding the AlmaLinux VM set to Production checkpoints on 2026-12-05, which doesn't match the script.
 - **Revisit if:** rebuilding and reinstalling becomes too slow for destructive tests.
+
+## D10: Merge the AD and Linux create-VMs scripts into this repo (2026-12-05)
+
+- **Decision:** `OZO-AD-Lab-Create-VMs` and `OZO-Linux-Lab-Create-VMs` are replaced by this repo, `OZO-Lab-Create-VMs`, publishing `ozo-lab-create-vms` with two mutually exclusive switches, `-AD` and `-Linux`. History seeded from `OZO-Linux-Lab-Create-VMs` (`main` and `development`), which has the tests and the newer structure.
+- **Alternatives:** keep two repos; seed from the AD repo; start without history.
+- **Why:** Decided by the human: one codebase to maintain instead of two. Seeding from the Linux repo was the consultant's suggestion, approved by the human to avoid reworking his older code.
+- **Revisit if:** the two labs' VM needs diverge so far that one script becomes harder to maintain than two.
+
+## D11: Switch name "OZO Lab NAT", finding an existing "OZO AD Lab NAT" (2026-12-05)
+
+- **Decision:** Shared lab pieces are renamed "OZO Lab"; the default switch becomes `OZO Lab NAT`, and when `-HyperVSwitch` isn't given, an existing `OZO AD Lab NAT` is found and used. AD-only names keep "AD" (VM names, `OZO-AD-Lab-*.iso`). Supersedes D1's default switch name. The exact rule when both switches exist is still open (STATUS.md).
+- **Why:** Decided by the human, so the names make sense whether an operator adopts the AD lab, the Linux lab or both, and existing labs (including `ZA-XPS-8940`'s) keep working.
+- **Revisit if:** the switch is migrated on every known host.
+
+## D12: The old Gallery script is frozen, not shimmed (2026-12-05)
+
+- **Decision:** `ozo-ad-lab-create-vms` 1.1.0 stays on the Gallery unchanged; its repo gets a deprecation notice and is archived (never deleted or renamed: its Gallery metadata links to it). No shim calls the new script.
+- **Alternatives:** a final version of the old script that warns and calls `ozo-lab-create-vms -AD`.
+- **Why:** Decided by the human. The old script keeps working as it is; only the old customization prerequisites script breaks at the OZO-AD-Lab rename, and that isn't this repo.
+- **Revisit if:** Gallery users report trouble moving to the new name.

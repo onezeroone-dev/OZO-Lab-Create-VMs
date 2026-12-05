@@ -1,32 +1,55 @@
-# Status: resume here
+# Status
 
 Last handoff: 2026-12-05
 
-Version 1.0.0 is released (102/102 unit tests, Contesta's verdict "Green and sound", 2026-12-04). Both lab VMs exist on `ZA-XPS-8940`. On 2026-12-05 the human decided that version 1.0.1 creates the VMs with checkpoints turned off (D9). The approved plan is [plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md](plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md). **Nothing is implemented yet.** Work happens on the existing published `development` branch.
+This repo was created on 2026-12-05 to replace both `OZO-AD-Lab-Create-VMs`
+(Gallery `ozo-ad-lab-create-vms` 1.1.0) and `OZO-Linux-Lab-Create-VMs`
+(`ozo-linux-lab-create-vms`, not on the Gallery). Its git history (`main` and
+`development`) was seeded from `OZO-Linux-Lab-Create-VMs`, so the code, tests,
+README and most of these docs still describe the Linux-only script. Phase 1
+(read-only reviews by Pshelly, Linny, Dinny, Commela, Lawra and Contesta) is
+done; phase 2, building the merged script with mutually exclusive `-AD` and
+`-Linux` switches, hasn't started.
+
+Baseline: Contesta ran the inherited unit suite here on 2026-12-05: 102/102 on
+PowerShell 7.6.10 and 5.1, exit 0 (`pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1`).
 
 ## Blocker
 
-None. The human asked only for the plan; start implementing when they say so.
+The human's answers to the open questions below, before Pshelly starts phase 2.
 
 ## Next steps
 
-1. **Implement the plan**, once the human gives the go-ahead. The plan names who does what:
-   - Pshelly changes the script and tests: `-CheckpointType "Disabled"` at `ozo-linux-lab-create-vms.ps1:354`, the comment at line 352, `.DESCRIPTION` at line 26, `.VERSION 1.0.1`, `Tests/Unit/Create.Tests.ps1:92-97`, `Tests/Unit/Script.Tests.ps1:79-80` and `Tests/Live/Live.Tests.ps1:80-87`. She first confirms that the updated Set-VM test fails against the 1.0.0 line.
-   - Commela updates the README build-sheet table (lines 22-23) and the reason bullet (line 37), and adds a 1.0.1 row to the CHANGELOG.
-2. **Run the unit tests** on both editions, unelevated (commands in KNOWLEDGE.md). Expect 102/102.
-3. **Contesta's official run and audit,** started only after Pshelly and Commela have finished editing.
-4. **Offer the human the Live set before merging.** It has never been run (D8). It's the only check, short of a real run, that `Set-VM` accepts `Disabled` together with automatic checkpoints off. It needs an elevated shell and the human's go-ahead.
-5. **Update the Orchestrator lab notes** (`claude/labs/ozo-linux-lab.md` build sheet and checkpoint advice, `claude/labs/ozo-lab-host.md` drift note), then commit and push the Orchestrator repo.
-6. **Offer to draft the squash message.** The human squash-merges `development` into `main` and publishes 1.0.1 to the PowerShell Gallery.
+1. Ask the human the open questions below, and record each answer in
+   [DECISIONS.md](DECISIONS.md) and in
+   `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md` (Decisions).
+2. Brief Pshelly for phase 2. The design is in
+   `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`
+   (Pshelly "DESIGN create-VMs"; Linny "FOR PSHELLY"; Contesta's test checklist).
+   Key points: rename the script to `ozo-lab-create-vms.ps1` with a new GUID and
+   URIs; generalize `OZOLinuxLabVM` into per-lab definitions; AD values from
+   `OZO-AD-Lab-Create-VMs/ozo-ad-lab-create-vms.ps1:62-63,173-189`; Linux keeps
+   Secure Boot **off**; checkpoints `Disabled` for all VMs; switch fallback.
+   Don't port the old AD script's defects (listed under Contesta in the review).
+3. Pshelly parameterises the suite with `-ForEach` over the two modes and adds
+   the switch-fallback and parameter-set tests; runs it on both editions.
+4. Commela rewrites README, CHANGELOG and help (her outline is in the review);
+   Lawra confirms the copyright line (`Copyright (C) 2025-2026 Andy Lievertz`).
+5. Contesta audits and runs the suite; then the human runs it for real.
 
 ## Done but unverified
 
-- `Tests/Live` has never been run; the human's real run of 1.0.0 stood in for it (D8).
-- The elevation refusals were verified only by flipping the condition in a copy.
-- The stubs used when the Hyper-V module is missing are untested on a machine without Hyper-V.
+- Nothing in this repo has changed since the seed.
 
-## Open questions
+## Open questions for the human
 
-- **For PaulBlart:** MAC spoofing on the AlmaLinux VM's port of the shared `OZO AD Lab NAT` switch, which the AD lab DC also uses. Review it as part of the Linux lab's planned security review.
-- **Family-wide (not this repo):** the inconsistent `.COPYRIGHT` wording across OZO scripts and modules, and the copied Sonic Healthcare "work product" line in sibling READMEs. Lawra offered to write one family LICENSING decision. Details are in KNOWLEDGE.md.
-- Who set the AlmaLinux VM to Production checkpoints is unknown. The human chose to leave it (D9), so this question is only for the record.
+- Both `OZO Lab NAT` and `OZO AD Lab NAT` exist: fail with an error (Pshelly's
+  recommendation) or pick the one holding 172.16.1.1 (Linny's suggestion)?
+- Drop the old AD script's user-interactive check (no OZO module dependency)?
+- DC memory: keep dynamic 512 MB minimum / 2 GB maximum, 1 vCPU, or Linny's
+  2 vCPU / 4 GB maximum (or static 2 GB)?
+- Boot from hard disk before DVD for AD VMs (needed if Customize-ISOs adopts a
+  no-prompt ISO; Dinny)?
+- Start the new Gallery name at 1.0.0 (recommended)?
+- Archive `OZO-Linux-Lab-Create-VMs` too? It's also replaced, but wasn't in the
+  three repos named for archiving.

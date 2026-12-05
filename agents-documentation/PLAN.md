@@ -16,4 +16,16 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 - [-] **M6: Live verification.** Dropped 2026-12-04 by the human in favour of the real run (D8). Run the Live set only if the real run shows a problem.
 - [x] **M7: Release 1.0.0.** ISO names and Pshelly's choices confirmed 2026-12-04 (D4, D7); the real run succeeded and the human is merging and publishing 1.0.0 (2026-12-04).
 - [x] **M8: Create the lab VMs.** The human ran the script on `ZA-XPS-8940` on 2026-12-04; both VMs were created to the build sheet (verified with `Get-VM`). OS installs continue in the lab plan.
-- [ ] **M9: Release 1.0.1, checkpoints off.** Decided 2026-12-05 (D9). Plan: [plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md](plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md) (variant 1, the only one). Not started.
+- [-] **M9: Release 1.0.1, checkpoints off.** Decided 2026-12-05 (D9). Plan: [plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md](plans/ozo-linux-lab-create-vms-checkpoints-plan-1.md) (variant 1, the only one). Not started.
+  - Dropped 2026-12-05: folded into the merged script (D10), which disables checkpoints for every VM.
+
+## Merge into OZO Lab Create VMs (from 2026-12-05)
+
+Goal: one Gallery script, `ozo-lab-create-vms`, with mutually exclusive `-AD` and `-Linux` switches, replacing both earlier scripts (D10-D12). Release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`.
+
+- [x] **M10: Seed and phase 1 reviews.** Repo seeded 2026-12-05; read-only reviews by Pshelly, Linny, Dinny, Commela, Lawra and Contesta, condensed in `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`. Baseline 102/102 (Contesta).
+- [ ] **M11: Human decisions** on the open questions in STATUS.md.
+- [ ] **M12: Merged script and suite** (Pshelly): rename, `-AD`/`-Linux` parameter sets, per-lab VM definitions, switch fallback, `OZOLabVMResult`, tests for both modes.
+- [ ] **M13: Docs and licensing** (Commela, Lawra).
+- [ ] **M14: Contesta audit**, then the human's real run.
+- [ ] **M15: Release 1.0.0** to the Gallery, per the OZO Lab release order.
