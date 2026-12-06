@@ -8,9 +8,9 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 - **Unit tests** (must be run **unelevated**; the runner refuses elevation with exit 1), from the repo root:
   - PowerShell 7: `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1`
   - Windows PowerShell 5.1: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`
-  - Exit 0 only when the whole run passed; otherwise max(1, failed tests + failed containers + failed blocks). **Verified** 2026-12-04 by Contesta: 102 passed on both editions, and a broken test file gives exit 1. After the merge (2026-12-05): 214/214 on both editions, exit 0 (Pshelly, rerun by the consultant; still 214/214 after the step 4 closing-message and URL changes); Describes run once per lab with `-ForEach`. `Tests/Unit/Script.Tests.ps1:139-167` reads the help, so rerun after help edits.
+  - Exit 0 only when the whole run passed; otherwise max(1, failed tests + failed containers + failed blocks). **Verified** 2026-12-04 by Contesta: 102 passed on both editions, and a broken test file gives exit 1. After the merge (2026-12-05): 214/214 on both editions, exit 0 (Pshelly, rerun by the consultant; still 214/214 after the step 4 closing-message and URL changes); Describes run once per lab with `-ForEach`. After Contesta's audit fixes (Pshelly, 2026-12-05): still 214/214 on both editions, exit 0; the memory test now really checks the 5% AD buffer and that the Linux VMs get none, and the HelpMessage test fails on a missing HelpMessage (both proven by mutants). `Tests/Unit/Script.Tests.ps1:139-167` reads the help, so rerun after help edits. The runner now writes a warning naming each skipped test and its reason; skips don't change the exit code. Still 214/214 on both editions, exit 0 (Pshelly, 2026-12-05). After `.EXTERNALMODULEDEPENDENCIES` was emptied and its test added (Pshelly, 2026-12-05): 215/215 on both editions, exit 0; PSSA 0; `Test-ScriptFileInfo` passes.
 - **Lint:** `Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1`: 0 findings, also at `-Severity Information`. **Verified** 2026-12-04 (PSScriptAnalyzer 1.25.0).
-- **Live tests** (opt-in, **never run yet**): elevated, on a disposable Hyper-V host: `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Container (New-PesterContainer -Path .\Tests\Live -Data @{ ISOPath = '<real iso>' }) -Tag Live`. `HyperVSwitch` can also be passed in `-Data`. They create `OZO Linux Lab Test <8 hex>` in a temp folder, never start it, and remove only what they made (exact `-eq` name matches).
+- **Live tests** (opt-in, **never run yet**): elevated, on a disposable Hyper-V host: `$Env:OZO_LIVE_TESTS = "1"; Invoke-Pester -Container (New-PesterContainer -Path .\Tests\Live -Data @{ ISOPath = '<real iso>' }) -Tag Live`. `HyperVSwitch` can also be passed in `-Data`. They create `OZO Lab Test <8 hex>` in a temp folder, never start it, and remove only what they made (exact `-eq` name matches).
 - Tooling on `ZA-XPS-8940`: Pester 6.2.0 (5.x untested), PSScriptAnalyzer 1.25.0, OZOFiles 1.1.0, OZOLogger 1.1.0, PowerShell 7.6.10 and 5.1.26100. **Verified** 2026-12-04.
 - On `ZA-XPS-8940` the human's account is in **Hyper-V Administrators**, so an unmocked Hyper-V call works **without** elevation. The test safety layers below exist for that reason. **Verified** 2026-12-04 (Contesta).
 - **The real lab VMs have drifted from 1.0.0's settings:** on 2026-12-05 `OZO Linux Lab AlmaLinux` had `CheckpointType` **Production** (the script sets Standard), and `OZO Linux Lab Debian` had Standard. Neither had checkpoints. Nested virtualization was on for AlmaLinux. **Verified** 2026-12-05 with `Get-VM` and `Get-VMSnapshot`. Who changed it is unknown. The human chose to leave both as they are (D9). Lab-wide notes are in `~/Git/Orchestrator/claude/labs/ozo-lab-host.md`.
@@ -35,16 +35,17 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Pitfalls and fixes
 
-- **`-WhatIf` leaks into module functions:** running the script with `-WhatIf` passes WhatIf into `Test-OZOPath`, which then reports "not writable". The script calls it with `-WhatIf:$false`, so the writability probe creates and deletes a file even under -WhatIf (documented). **Verified** by Pshelly.
-- **Comment right after `#>`:** Get-Help appends it to `.NOTES`. Keep a blank line between them. A test pins `.NOTES` ending with "for details.". **Verified**.
-- **Pester mock parameter types:** the first mock of a command fixes its parameter types, so the fail-closed mocks remove the `FirstBootDevice` and `VMIntegrationService` types. **Verified** by Pshelly.
-- **Dot-sourcing inside `& { }`** rebinds script parameters to their defaults and shadows variables of the same name, which broke the Live `-Data HyperVSwitch` option. Capture values in other variables first. **Verified** by Contesta.
-- **`ForEach` variable shadowed by a mock parameter** (`$VMName -eq $VMName`) made a filter always pass. Use different names. **Verified** by Pshelly.
-- **Terminating vs non-terminating injections:** `throw` ignores `-ErrorAction`, so failure injections use `Write-Error`. An AST test checks for `-ErrorAction Stop` on all 19 Hyper-V and file calls. **Verified**.
+- The general pitfalls first learned here (`-WhatIf` leaking into module functions, a comment after `#>`, Pester mock parameter types, dot-sourcing inside `& { }`, loop variables shadowed by mock parameters, `throw` ignoring `-ErrorAction`, checking line endings) are in `~/Git/Orchestrator/claude/knowledge/powershell-pitfalls.md` (moved 2026-12-05). How they apply here:
+  - `Test-OZOPath` is called with `-WhatIf:$false`, so its writability probe creates and deletes a file even under -WhatIf (documented). **Verified** by Pshelly.
+  - A test pins `.NOTES` ending with "for details.", so keep the blank line after `#>`. **Verified**.
+  - The fail-closed mocks remove the `FirstBootDevice` and `VMIntegrationService` parameter types. **Verified** by Pshelly.
+  - The Live `-Data HyperVSwitch` option captures values before dot-sourcing. **Verified** by Contesta.
+  - The `Set-VMMemory` filter's data key is `BufferPercent`. **Verified** (Contesta's mutant, 2026-12-05).
+  - Failure injections use `Write-Error`, and an AST test checks for `-ErrorAction Stop` on all 19 Hyper-V and file calls. **Verified**.
 - **Untested:** a declined `-Confirm` prompt (it needs a custom PSHost). It shares the Decline branch with -WhatIf, which is tested. Accepted by Contesta.
 - **Possibly fragile:** the UNC `-VHDXDir` test calls the real `Test-Path` on `\\ozo-unit-test.invalid\...`. It could be slow on some networks. **Hypothesis**.
 - `New-VM` probably adds no vTPM by default. **Inferred**; the Live test checks it.
-- Line endings: the files are LF in the working copy, and `core.autocrlf` is true. **Verified** 2026-12-04 by byte count. (A Git Bash `grep -c $'\r$'` check gave misleading results; count the bytes instead.)
+- Line endings: the files are LF in the working copy, and `core.autocrlf` is true. **Verified** 2026-12-04 by byte count.
 
 ## Developed expertise
 
@@ -53,6 +54,4 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Out-of-scope defects found
 
-- OZO-AD-Lab-Create-VMs calls `Test-OZOPath`, but its `#Requires` names only OZO; it works only because OZOFiles autoloads. **Verified** (Pshelly).
-- OZOFiles 1.1.0 `Test-OZOPath`: `$isWritable = $Item.IsReadOnly` for files looks inverted, and an empty directory reads as not readable. **Inferred** (Contesta, by reading).
-- Family licensing: "GNU Public License" in `ozo-ad-lab-create-vms.ps1:8` and `ozo-windows-installer-customizer.ps1:8`; holders are missing or inconsistent across OZO scripts and modules; "terms in" in `OZO.psd1:19` and `OZORegistry.psd1:19`; the Sonic "work product" line in sibling READMEs. **Verified** (Lawra survey).
+Moved on 2026-12-05 to the repos they belong to: the missing OZOFiles `#Requires` to OZO-AD-Lab-Create-VMs' KNOWLEDGE.md, the `Test-OZOPath` findings to OZOFiles' KNOWLEDGE.md, and the family licensing wording to the global `CLAUDE.md` ("Copyright notices"), which fixes each repo when it's next touched.

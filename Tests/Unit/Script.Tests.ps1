@@ -94,6 +94,14 @@ Describe "PSScriptInfo" {
         $script:Text | Should -Match '\.COMPANYNAME One Zero One'
         $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).') + '\r?$')
     }
+    It "leaves .EXTERNALMODULEDEPENDENCIES empty, because the modules are in the PowerShell Gallery and #Requires carries them" {
+        # Publish-Script leaves the modules named in .EXTERNALMODULEDEPENDENCIES out of the published dependencies, so Install-Script wouldn't install them
+        $Field = @($script:Text -split '\r?\n' | Where-Object { $_ -match '^\s*\.EXTERNALMODULEDEPENDENCIES\b' })
+        $Field.Count | Should -Be 1
+        $Field[0].Trim() | Should -BeExactly ".EXTERNALMODULEDEPENDENCIES"
+        # Every module the script needs must then be in #Requires, which is where Publish-Script reads the dependencies from
+        @($script:Ast.ScriptRequirements.RequiredModules.Name | Sort-Object) | Should -Be @("OZOFiles", "OZOLogger")
+    }
 }
 
 Describe "Parameters and help" {
@@ -136,7 +144,7 @@ Describe "Parameters and help" {
         $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
         $Parameter.DefaultValue.Extent.Text | Should -Be $Default
     }
-    It "has a synopsis, a description with the prerequisites URL, examples for both labs, inputs, outputs, links and notes" {
+    It "has a synopsis, a description naming the OZO Lab NAT switch, examples for both labs, inputs, outputs, links to the repository and the prerequisites URL, and notes" {
         $script:Help.Synopsis | Should -Not -BeNullOrEmpty
         ($script:Help.Description | Out-String) | Should -Match ([Regex]::Escape("OZO Lab NAT"))
         ($script:Help.Examples | Out-String) | Should -Match "-AD"
@@ -164,7 +172,9 @@ Describe "Parameters and help" {
         $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
         $HelpMessage = (($Parameter.Attributes | Where-Object { $_.TypeName.Name -eq "Parameter" }).NamedArguments | Where-Object { $_.ArgumentName -eq "HelpMessage" }).Argument.Value
         $HelpText = (($script:Help.parameters.parameter | Where-Object { $_.name -eq $Name }).description | Out-String).Trim()
-        $HelpText | Should -BeLike ($HelpMessage + "*")
+        # A missing HelpMessage would make the pattern "*", which matches anything
+        $HelpMessage | Should -Not -BeNullOrEmpty
+        $HelpText | Should -BeLike ([WildcardPattern]::Escape($HelpMessage) + "*")
     }
 }
 

@@ -12,7 +12,7 @@
     .LICENSEURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/LICENSE
     .PROJECTURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs
     .ICONURI
-    .EXTERNALMODULEDEPENDENCIES OZOFiles,OZOLogger
+    .EXTERNALMODULEDEPENDENCIES
     .REQUIREDSCRIPTS
     .EXTERNALSCRIPTDEPENDENCIES
     .RELEASENOTES https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/CHANGELOG.md

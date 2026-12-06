@@ -26,8 +26,8 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
         FullSizeGB = 180
         SecondSizeGB = 60
         VMs = @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; ISOKey = "AlmaLinuxISOPath"; Cpu = 4; Memory = 12GB; MinMemory = 0; Buffer = 0; OSDisk = 80GB; DataCount = 4; Nested = $true; MacSpoof = "On"; SecureBoot = "Off"; Template = ""; TPM = $false; Guard = "On" }
-            @{ TargetVM = "OZO Linux Lab Debian"; ISOKey = "DebianISOPath"; Cpu = 2; Memory = 4GB; MinMemory = 0; Buffer = 0; OSDisk = 40GB; DataCount = 2; Nested = $false; MacSpoof = "Off"; SecureBoot = "Off"; Template = ""; TPM = $false; Guard = "On" }
+            @{ TargetVM = "OZO Linux Lab AlmaLinux"; ISOKey = "AlmaLinuxISOPath"; Cpu = 4; Memory = 12GB; MinMemory = 0; BufferPercent = 0; OSDisk = 80GB; DataCount = 4; Nested = $true; MacSpoof = "On"; SecureBoot = "Off"; Template = ""; TPM = $false; Guard = "On" }
+            @{ TargetVM = "OZO Linux Lab Debian"; ISOKey = "DebianISOPath"; Cpu = 2; Memory = 4GB; MinMemory = 0; BufferPercent = 0; OSDisk = 40GB; DataCount = 2; Nested = $false; MacSpoof = "Off"; SecureBoot = "Off"; Template = ""; TPM = $false; Guard = "On" }
         )
         RollbackCommands = @("Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService")
     }
@@ -36,8 +36,8 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
         FullSizeGB = 256
         SecondSizeGB = 128
         VMs = @(
-            @{ TargetVM = "OZO AD Lab Windows AD Domain Controller"; ISOKey = "ServerISOPath"; Cpu = 1; Memory = 2GB; MinMemory = 512MB; Buffer = 5; OSDisk = 128GB; DataCount = 0; Nested = $false; MacSpoof = "Off"; SecureBoot = "On"; Template = "MicrosoftWindows"; TPM = $true; Guard = "Off" }
-            @{ TargetVM = "OZO AD Lab Windows Client"; ISOKey = "ClientISOPath"; Cpu = 2; Memory = 4GB; MinMemory = 512MB; Buffer = 5; OSDisk = 128GB; DataCount = 0; Nested = $false; MacSpoof = "Off"; SecureBoot = "On"; Template = "MicrosoftWindows"; TPM = $true; Guard = "On" }
+            @{ TargetVM = "OZO AD Lab Windows AD Domain Controller"; ISOKey = "ServerISOPath"; Cpu = 1; Memory = 2GB; MinMemory = 512MB; BufferPercent = 5; OSDisk = 128GB; DataCount = 0; Nested = $false; MacSpoof = "Off"; SecureBoot = "On"; Template = "MicrosoftWindows"; TPM = $true; Guard = "Off" }
+            @{ TargetVM = "OZO AD Lab Windows Client"; ISOKey = "ClientISOPath"; Cpu = 2; Memory = 4GB; MinMemory = 512MB; BufferPercent = 5; OSDisk = 128GB; DataCount = 0; Nested = $false; MacSpoof = "Off"; SecureBoot = "On"; Template = "MicrosoftWindows"; TPM = $true; Guard = "On" }
         )
         RollbackCommands = @("Set-VM", "Set-VMMemory", "Set-VMProcessor", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService")
     }
@@ -97,15 +97,15 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
                 $Name -eq $TargetVM -and $ProcessorCount -eq $Cpu -and "$AutomaticStartAction" -eq "Nothing" -and "$AutomaticStopAction" -eq "ShutDown" -and "$CheckpointType" -eq "Disabled" -and $AutomaticCheckpointsEnabled -eq $false
             }
         }
-        It "sets the memory of <TargetVM>: <Memory> bytes, minimum <MinMemory> (0 means static), buffer <Buffer>" -ForEach $VMs {
-            # Determine if the VM has dynamic memory
+        It "sets the memory of <TargetVM>: <Memory> bytes, minimum <MinMemory> (0 means static), buffer <BufferPercent>%" -ForEach $VMs {
+            # Determine if the VM has dynamic memory; the data key is BufferPercent, because the mock's -Buffer parameter would hide a key named Buffer
             If ($MinMemory -gt 0) {
                 Should -Invoke -CommandName Set-VMMemory -Times 1 -Exactly -ParameterFilter {
-                    $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $true -and $StartupBytes -eq $Memory -and $MinimumBytes -eq $MinMemory -and $MaximumBytes -eq $Memory -and $Buffer -eq $Buffer
+                    $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $true -and $StartupBytes -eq $Memory -and $MinimumBytes -eq $MinMemory -and $MaximumBytes -eq $Memory -and $Buffer -eq $BufferPercent
                 }
             } Else {
                 Should -Invoke -CommandName Set-VMMemory -Times 1 -Exactly -ParameterFilter {
-                    $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $false -and $StartupBytes -eq $Memory -and $null -eq $MinimumBytes
+                    $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $false -and $StartupBytes -eq $Memory -and $null -eq $MinimumBytes -and $null -eq $Buffer
                 }
             }
         }

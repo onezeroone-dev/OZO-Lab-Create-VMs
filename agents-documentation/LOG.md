@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05 (OZO Lab rework, phase 2 step 4: Contesta's audit)
+
+- Agents: consultant, Contesta, Pshelly, Commela
+- Contesta re-audited the merged suite and proved two tests hollow by breaking the code (the Buffer filter compared a value with itself; a missing HelpMessage passed). Pshelly fixed both; the runner now warns about skipped tests.
+- Pshelly emptied `.EXTERNALMODULEDEPENDENCIES` with a test (D20). Contesta's final official run: green and sound, 215/215 on 7 and 5.1.
+
 ## 2026-12-05 (OZO Lab rework, phase 2 step 4)
 
 - Agents: consultant, Commela, Pshelly, Lawra, PaulBlart

@@ -131,3 +131,8 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** After creating the AD VMs, the script says to start the domain controller and then the client, or both together, because the client waits up to 45 minutes for the domain controller. This matches the OZO-Lab README and this repo's README and help.
 - **Why:** Commela found the old message ("wait until its setup finishes") disagreed with the agreed docs; Pshelly changed it. Not an operator-flow change: both orders were always safe.
 
+## D20: `.EXTERNALMODULEDEPENDENCIES` is empty (2026-12-05)
+
+- **Decision:** The PSScriptInfo field is empty; `#Requires` alone declares OZOFiles and OZOLogger. A PSScriptInfo test pins both.
+- **Why:** Publish-Script leaves out modules listed in that field, so `Install-Script` wouldn't install them for operators. Both modules are in the PowerShell Gallery (`Find-Module`, 2026-12-05). Found by Pshelly; same fix in Implement-Prerequisites (its D18).
+- **Revisit if:** the script depends on a module that isn't in the PowerShell Gallery.

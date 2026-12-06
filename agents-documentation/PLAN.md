@@ -27,5 +27,5 @@ Goal: one Gallery script, `ozo-lab-create-vms`, with mutually exclusive `-AD` an
 - [x] **M11: Human decisions.** 2026-12-05 (D13-D16 and the global OVERVIEW.md).
 - [x] **M12: Merged script and suite** (Pshelly, 2026-12-05; 214/214 on 7.6.10 and 5.1, PSSA 0): rename, `-AD`/`-Linux` parameter sets, per-lab VM definitions, switch fallback, `OZOLabVMResult`, tests for both modes.
 - [x] **M13: Docs and licensing** (Commela, Lawra). Done 2026-12-05: README for both labs, CHANGELOG 1.0.0, comments, SECURITY.md, licence wording; PaulBlart reviewed SECURITY.md. 214/214 on both editions.
-- [ ] **M14: Contesta audit**, then the human's real run.
+- [~] **M14: Contesta audit**, then the human's real run. Re-audit done 2026-12-05: green and sound, 215/215 on both editions. The real run is pending.
 - [ ] **M15: Release 1.0.0** (D17) to the Gallery, per the OZO Lab release order.

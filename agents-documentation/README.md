@@ -44,7 +44,7 @@ list, so keep it accurate and don't remove past contributors.
 - Pshelly: PowerShell script, Pester suite, mutation testing; merged AD and Linux script (2026-12-05)
 - PaulBlart: security review (L7 guards); SECURITY.md review (2026-12-05)
 - Commela: comments, comment-based help, README and CHANGELOG; merged README and CHANGELOG 1.0.0 (2026-12-05)
-- Contesta: test audit and independent runs
+- Contesta: test audit and independent runs; re-audit of the merged suite, green and sound (2026-12-05)
 - Lawra: licensing, copyright and trademark review; merge licensing review; SECURITY.md and terms wording (2026-12-05)
 - Linny: Hyper-V host, lab networking and Linux VM settings review for the merge (2026-12-05)
 - Dinny: operator-experience and Windows client review for the merge (2026-12-05)
