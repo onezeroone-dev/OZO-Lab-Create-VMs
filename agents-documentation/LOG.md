@@ -7,6 +7,7 @@ Newest first. Use 3–6 lines per session.
 - Agents: consultant, Contesta, Pshelly, Commela
 - Contesta re-audited the merged suite and proved two tests hollow by breaking the code (the Buffer filter compared a value with itself; a missing HelpMessage passed). Pshelly fixed both; the runner now warns about skipped tests.
 - Pshelly emptied `.EXTERNALMODULEDEPENDENCIES` with a test (D20). Contesta's final official run: green and sound, 215/215 on 7 and 5.1.
+- The human chose a build test from the local `development` branches before any release, with `C:\ozo-lab` hand-filled from a local `git archive` of OZO-Lab (global OVERVIEW.md, "Build test before release").
 
 ## 2026-12-05 (OZO Lab rework, phase 2 step 4)
 

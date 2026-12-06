@@ -35,17 +35,18 @@ None.
 
 ## Next steps
 
-1. **At release:** set the CHANGELOG date (the `2026-Dec-05` rows are
-   placeholders); squash-merge with the other OZO Lab repos (global
-   STATUS step 1).
-2. **Optional, before the real run:** the opt-in Live set (`Tests\Live`,
+1. **Optional, before the build test:** the opt-in Live set (`Tests\Live`,
    elevated, never run yet; command in [KNOWLEDGE.md](KNOWLEDGE.md)). The
    live-test VM uses static memory, because nested virtualisation forbids
    dynamic memory. Ask the human first: it creates and removes a throwaway
    VM.
-3. **Real run** during the AD lab rebuild from scratch on `ZA-XPS-8940`.
-   After publishing, check that `Install-Script` pulls in OZOFiles and
-   OZOLogger (D20).
+2. **Build test from the local `development` branch** (global STATUS step 1):
+   the human runs `ozo-lab-create-vms.ps1 -AD` from this working copy during
+   the AD lab rebuild on `ZA-XPS-8940`.
+3. **At release** (global STATUS step 3, after OZO-Lab v2.0.0): set the
+   CHANGELOG date (the `2026-Dec-05` rows are placeholders), then
+   `merge-release`. After publishing, check that `Install-Script` pulls in
+   OZOFiles and OZOLogger (D20).
 
 ## Done but unverified
 
