@@ -119,3 +119,15 @@ supersedes the old one, and note that in the old entry.
 
 - **Decision:** The first release of `ozo-lab-create-vms` is 1.0.0.
 - **Why:** The human's final version plan (global OVERVIEW.md, "Versions, final"): only the OZO-Lab release takes v2.0.0, as the signal for the whole lab; new software starts at 1.0.0 and updated software gets a minor bump.
+
+## D18: Sonic Healthcare USA thanks restored, superseding D6 (2026-12-05)
+
+- **Decision:** The README's Acknowledgements thank Sonic Healthcare USA again, in the same wording as the other OZO Lab repos.
+- **Why:** This merged script carries the AD code of `OZO-AD-Lab-Create-VMs`, whose README thanked Sonic. The human decided on 2026-12-05 that the lab's READMEs keep the thanks: the lab's first iteration was the human's work on Sonic's time, and the first OZO release was derived from it. The human holds Sonic's written permission to republish generalized work; Lawra reviewed it and downgraded her ownership concern to a note (global OVERVIEW.md, "Licensing, after Lawra's step 4 pass"). D6's reason, a script written wholly on the human's own time, applied to the Linux-only script.
+- **Revisit if:** Sonic raises a claim, or the thanks wording needs to change.
+
+## D19: Closing message start order (2026-12-05)
+
+- **Decision:** After creating the AD VMs, the script says to start the domain controller and then the client, or both together, because the client waits up to 45 minutes for the domain controller. This matches the OZO-Lab README and this repo's README and help.
+- **Why:** Commela found the old message ("wait until its setup finishes") disagreed with the agreed docs; Pshelly changed it. Not an operator-flow change: both orders were always safe.
+

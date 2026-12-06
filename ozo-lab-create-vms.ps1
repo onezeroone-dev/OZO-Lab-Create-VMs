@@ -25,7 +25,7 @@
     .DESCRIPTION
     The ozo-lab-create-vms script creates the virtual machines (VMs) for one of the One Zero One (OZO) labs in Hyper-V. It replaces ozo-ad-lab-create-vms and ozo-linux-lab-create-vms. Choose one lab:
 
-    -AD creates "OZO AD Lab Windows AD Domain Controller" (1 vCPU, dynamic memory from 512 MB to 2 GB) and "OZO AD Lab Windows Client" (2 vCPUs, dynamic memory from 512 MB to 4 GB) from the two custom ISOs, each with a 128 GB OS disk, Secure Boot with the Microsoft Windows template, and a virtual TPM. Start the domain controller first, and start the client after the domain controller has finished its setup.
+    -AD creates "OZO AD Lab Windows AD Domain Controller" (1 vCPU, dynamic memory from 512 MB to 2 GB) and "OZO AD Lab Windows Client" (2 vCPUs, dynamic memory from 512 MB to 4 GB) from the two custom ISOs, each with a 128 GB OS disk, Secure Boot with the Microsoft Windows template, and a virtual TPM. Start the domain controller first, or start both together: the client waits up to 45 minutes for the domain controller to answer.
 
     -Linux creates "OZO Linux Lab AlmaLinux" (4 vCPUs, 12 GB static memory, an 80 GB OS disk and four 10 GB data disks, nested virtualization and MAC address spoofing) and "OZO Linux Lab Debian" (2 vCPUs, 4 GB static memory, a 40 GB OS disk and two 10 GB data disks), with Secure Boot off, because the distributions don't sign the OpenZFS kernel modules.
 
@@ -78,7 +78,7 @@
     .LINK
     https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/README.md
     .LINK
-    https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/
+    https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
     Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
@@ -113,7 +113,7 @@ Class Main {
     # PROPERTIES: Hidden Strings
     Hidden [String] $DefaultSwitchName = "OZO Lab NAT"
     Hidden [String] $LegacySwitchName = "OZO AD Lab NAT"
-    Hidden [String] $PrerequisitesURL = "https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/"
+    Hidden [String] $PrerequisitesURL = "https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/"
     # PROPERTIES: Strings
     [String] $HyperVSwitch = $null
     [String] $Lab = $null
@@ -132,7 +132,7 @@ Class Main {
         # Create a logger object and log a process start message
         $this.ozoLogger = (New-OZOLogger)
         $this.ozoLogger.Write(("Process starting (" + $Lab + " lab)."),"Information")
-        # Create the VM objects from the lab's build sheet
+        # Iterate over the lab's build sheet; create a VM object for each definition
         ForEach ($Definition in [OZOLabVM]::GetDefinitions($Lab,$ISOPaths)) {
             $this.ozoVMs.Add([OZOLabVM]::new($Definition,$Lab,$HyperVSwitch,$VHDXDir,$this.ozoLogger))
         }
@@ -169,7 +169,8 @@ Class Main {
         }
         # Determine if this is the AD lab and any VM was created; tell the operator the start order
         If ($this.Lab -eq "AD" -And @($this.ozoVMs | Where-Object {$_.Status -eq "Created"}).Count -gt 0) {
-            $this.ozoLogger.Write("Next, start 'OZO AD Lab Windows AD Domain Controller' and wait until its setup finishes; then start 'OZO AD Lab Windows Client'.","Information")
+            # AD VMs were created; log the start order
+            $this.ozoLogger.Write("Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller).","Information")
         }
         # Log a process complete message
         $this.ozoLogger.Write("Process complete.","Information")
@@ -203,9 +204,11 @@ Class Main {
                 $this.AddEnvironmentError($Resolution.Error + " See " + $this.PrerequisitesURL)
                 $Return = $false
             } Else {
-                # Switch resolved; use it and log a fallback note
+                # Switch resolved; use it
                 $this.HyperVSwitch = $Resolution.Name
+                # Determine if there is a fallback note
                 If ([String]::IsNullOrEmpty($Resolution.Note) -eq $false) {
+                    # Note exists; log it
                     $this.ozoLogger.Write($Resolution.Note,"Information")
                 }
             }
@@ -231,26 +234,33 @@ Class Main {
         If ($Bound -eq $true) {
             # Determine if the switch is missing
             If ($SwitchNames -notcontains $Requested) {
+                # Switch is missing; set the error
                 $Resolution.Error = ("The Hyper-V switch '" + $Requested + "' was not found.")
             }
+            # Return
             return $Resolution
         }
+        # Set whether each lab switch exists
         [Boolean] $HasDefault = ($SwitchNames -contains $DefaultName)
         [Boolean] $HasLegacy = ($SwitchNames -contains $LegacyName)
-        # Determine which of the lab switches exist
+        # Determine if both lab switches exist
         If ($HasDefault -eq $true -And $HasLegacy -eq $true) {
             # Both exist; only one can be the lab network, and only a person knows which
             $Resolution.Error = ("Both the '" + $DefaultName + "' and '" + $LegacyName + "' switches exist. Choose one with -HyperVSwitch.")
+        # ElseIf determine if only the default switch exists
         } ElseIf ($HasDefault -eq $true) {
+            # Only the default switch exists; use it
             $Resolution.Name = $DefaultName
+        # ElseIf determine if only the legacy switch exists
         } ElseIf ($HasLegacy -eq $true) {
             # Only the legacy switch exists; use it
             $Resolution.Name = $LegacyName
             $Resolution.Note = ("Using the existing switch '" + $LegacyName + "' from an earlier version of the lab.")
         } Else {
-            # Neither exists
+            # Neither exists; set the error
             $Resolution.Error = ("The Hyper-V switch '" + $DefaultName + "' was not found. Run ozo-lab-implement-prerequisites -Installation to create it.")
         }
+        # Return
         return $Resolution
     }
     # METHODS: AddEnvironmentError method
@@ -349,15 +359,15 @@ Class OZOLabVM {
     }
     # METHODS: GetDefinitions static method
     static [PSCustomObject[]] GetDefinitions([String]$Lab,[Hashtable]$ISOPaths) {
-        # Determine the lab; each definition is one VM from that lab's build sheet
+        # Determine if the lab is AD; each definition is one VM from that lab's build sheet
         If ($Lab -eq "AD") {
-            # AD lab: dynamic memory with a 512 MB minimum, Secure Boot with the Windows template and a vTPM; the DC is the lab's DHCP server, so its adapter has no DHCP or router guard
+            # Lab is AD: dynamic memory with a 512 MB minimum, Secure Boot with the Windows template and a vTPM; the DC is the lab's DHCP server, so its adapter has no DHCP or router guard
             return @(
                 [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"] }
                 [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"] }
             )
         }
-        # Linux lab: static memory, because nested hypervisors and the ZFS ARC both work badly with dynamic memory; Secure Boot off, because the distributions don't sign the OpenZFS kernel modules
+        # Lab is Linux: static memory, because nested hypervisors and the ZFS ARC both work badly with dynamic memory; Secure Boot off, because the distributions don't sign the OpenZFS kernel modules
         return @(
             [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"] }
             [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"] }
@@ -439,13 +449,14 @@ Class OZOLabVM {
             # Set the processor count and the automatic start and stop actions; turn checkpoints and automatic checkpoints off, because the labs are rebuilt rather than rolled back
             $Step = "configure the VM"
             Set-VM -Name $this.VMName -ProcessorCount $this.ProcessorCount -AutomaticStartAction "Nothing" -AutomaticStopAction "ShutDown" -CheckpointType "Disabled" -AutomaticCheckpointsEnabled $false -ErrorAction Stop
-            # Determine if the VM has dynamic memory
+            # Set the step for the memory
             $Step = "configure the memory"
+            # Determine if the VM has dynamic memory
             If ($this.MinimumMemoryBytes -gt 0) {
-                # Dynamic memory; the startup and maximum are the build-sheet memory
+                # VM has dynamic memory; the startup and maximum are the build-sheet memory
                 Set-VMMemory -VMName $this.VMName -DynamicMemoryEnabled $true -StartupBytes $this.MemoryBytes -MinimumBytes $this.MinimumMemoryBytes -MaximumBytes $this.MemoryBytes -Buffer $this.MemoryBufferPercent -ErrorAction Stop
             } Else {
-                # Static memory
+                # VM has static memory
                 Set-VMMemory -VMName $this.VMName -DynamicMemoryEnabled $false -StartupBytes $this.MemoryBytes -ErrorAction Stop
             }
             # Set nested virtualization, which is only allowed while the VM is off; turn processor compatibility off, because it hides the x86-64-v3 instructions that AlmaLinux 10 needs
@@ -462,18 +473,19 @@ Class OZOLabVM {
             # Add a DVD drive with the ISO
             $Step = "add the DVD drive"
             $DvdDrive = Add-VMDvdDrive -VMName $this.VMName -Path $this.ISOPath -Passthru -ErrorAction Stop
-            # Set Secure Boot and make the DVD drive the first boot device
+            # Set the step for the firmware
             $Step = "configure the firmware"
+            # Determine if the VM has no Secure Boot template
             If ([String]::IsNullOrEmpty($this.SecureBootTemplate) -eq $true) {
-                # No template; Secure Boot off
+                # No template; turn Secure Boot off and make the DVD drive the first boot device
                 Set-VMFirmware -VMName $this.VMName -EnableSecureBoot Off -FirstBootDevice $DvdDrive -ErrorAction Stop
             } Else {
-                # Template; Secure Boot on
+                # Template; turn Secure Boot on with it and make the DVD drive the first boot device
                 Set-VMFirmware -VMName $this.VMName -EnableSecureBoot On -SecureBootTemplate $this.SecureBootTemplate -FirstBootDevice $DvdDrive -ErrorAction Stop
             }
             # Determine if the VM has a virtual TPM
             If ($this.VirtualTPM -eq $true) {
-                # Virtual TPM; the key protector must exist before the TPM is enabled. The local key protector ties the TPM to this host's guardian
+                # VM has a virtual TPM; the key protector must exist before the TPM is enabled, and the local key protector ties the TPM to this host's guardian
                 $Step = "set the key protector"
                 Set-VMKeyProtector -VMName $this.VMName -NewLocalKeyProtector -ErrorAction Stop
                 $Step = "enable the virtual TPM"
@@ -497,9 +509,12 @@ Class OZOLabVM {
     # METHODS: OnOff static method
     static [String] OnOff([Boolean]$Value) {
         # Return the Hyper-V On/Off value for a Boolean
+        # Determine if the value is true
         If ($Value -eq $true) {
+            # Value is true; return On
             return "On"
         }
+        # Value is false; return Off
         return "Off"
     }
     # METHODS: ClaimFile method

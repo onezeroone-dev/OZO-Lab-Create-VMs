@@ -1,5 +1,7 @@
 # OZO-Linux-Lab-Create-VMs 1.0.1: create the VMs with checkpoints turned off
 
+> **Dropped (2026-12-05), never carried out.** The human approved this plan for `ozo-linux-lab-create-vms` 1.0.1, then folded it into the merged `ozo-lab-create-vms` script (PLAN.md M9; DECISIONS D9 and D10), which turns checkpoints off for every VM it creates. No 1.0.1 was released. The file was renamed from `ozo-linux-lab-create-vms-checkpoints-plan-1.md` to match the repo. The text below is kept as written, for history: its file names, line numbers and test counts are out of date.
+
 ## Context
 
 Version 1.0.0 of `ozo-linux-lab-create-vms.ps1` creates both Linux lab VMs with

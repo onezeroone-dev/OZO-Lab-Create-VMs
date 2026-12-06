@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05 (OZO Lab rework, phase 2 step 4)
+
+- Agents: consultant, Commela, Pshelly, Lawra, PaulBlart
+- Commela rewrote the README for both labs, the CHANGELOG and comments; start order now "DC first, or both together" everywhere (D19, Pshelly changed the closing message). Sonic thanks restored (D18).
+- Lawra: licence lines confirmed (2025-2026), SECURITY.md; PaulBlart reviewed it. Write-up links now use `ozo-lab-part-*`. 214/214 on both editions.
+- The dropped checkpoints plan was marked and renamed to match the repo.
+
 ## 2026-12-05 (OZO Lab rework, phase 2 step 3a)
 
 - Agents: consultant, Pshelly, Linny, PaulBlart

@@ -2,7 +2,7 @@ BeforeAll {
     # Load the test doubles and write the script copy that runs unelevated
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestDoubles.ps1")
     $script:ScriptUnderTest = New-OZOScriptUnderTest
-    $script:PrerequisitesURL = "https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/"
+    $script:PrerequisitesURL = "https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/"
     # Make every unmocked Hyper-V command throw, then check that the specific mocks reach the class methods before any test runs
     Add-OZOTestFailClosedMock
     Add-OZOTestMock
@@ -498,15 +498,15 @@ Describe "Lab-specific behaviour" {
         ($Results | Where-Object { $_.VMName -eq "OZO Linux Lab AlmaLinux" }).Status | Should -Be "Invalid"
         Should -Invoke -CommandName New-VHD -Times 0 -Exactly -ParameterFilter { $Path -like "*AlmaLinux*" }
     }
-    It "AD: tells the operator to start the domain controller first" {
+    It "AD: tells the operator to start the domain controller first, or both together" {
         $Parameters = New-OZOTestEnvironment -Mode AD
         $null = & $script:ScriptUnderTest @Parameters
-        ((Get-OZOTestLogMessage -Level Information) -join " ") | Should -Match "start 'OZO AD Lab Windows AD Domain Controller' and wait until its setup finishes; then start 'OZO AD Lab Windows Client'"
+        ((Get-OZOTestLogMessage -Level Information) -join " ") | Should -Match ([Regex]::Escape("Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller)."))
     }
     It "AD: doesn't give the start-order cue when nothing was created" {
         $Parameters = New-OZOTestEnvironment -Mode AD
         $null = & $script:ScriptUnderTest @Parameters -WhatIf
-        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "wait until its setup finishes"
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Next, start 'OZO AD Lab"
     }
     It "Linux: never gives the AD start-order cue" {
         $Parameters = New-OZOTestEnvironment -Mode Linux

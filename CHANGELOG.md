@@ -1,5 +1,6 @@
-# OZO Linux Lab Create VMs Change Log
+# OZO Lab Create VMs Change Log
 
 |Date|Version|Comment|
 |----|-------|-------|
-|2026-Dec-04|1.0.0|Initial release.|
+|2026-Dec-05|1.0.0|Initial release. Replaces `ozo-ad-lab-create-vms` and `ozo-linux-lab-create-vms`, as the `-AD` and `-Linux` modes of one script. The default switch is `OZO Lab NAT`, and an existing `OZO AD Lab NAT` switch is still found and used. Checkpoints are off for every VM; DHCP guard and router guard are on for every VM except the domain controller. The output objects are now `OZOLabVMResult`. See the README's "Upgrading from the earlier scripts" section.|
+|2026-Dec-05|1.0.0|The closing message for the Active Directory lab says to start the domain controller first, or both VMs together, because the client waits up to 45 minutes for the domain controller.|

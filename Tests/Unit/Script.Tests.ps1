@@ -144,7 +144,7 @@ Describe "Parameters and help" {
         ($script:Help.inputTypes | Out-String) | Should -Not -BeNullOrEmpty
         ($script:Help.returnValues | Out-String) | Should -Match "OZOLabVMResult"
         ($script:Help.relatedLinks | Out-String) | Should -Match "github.com/onezeroone-dev/OZO-Lab-Create-VMs"
-        ($script:Help.relatedLinks | Out-String) | Should -Match ([Regex]::Escape("https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/"))
+        ($script:Help.relatedLinks | Out-String) | Should -Match ([Regex]::Escape("https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/"))
         ($script:Help.alertSet | Out-String) | Should -Match "Administrator"
     }
     It "has the copyright and GPL-2.0-only notice in .NOTES, and nothing after it" {
