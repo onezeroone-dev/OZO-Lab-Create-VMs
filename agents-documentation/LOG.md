@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05 (OZO Lab rework, phase 2 step 1)
+
+- Agents: consultant, Pshelly
+- Pshelly built `ozo-lab-create-vms.ps1` with `-AD`/`-Linux`, per-lab definitions, the switch fallback, L7 guards and `OZOLabVMResult`; the suite now runs both labs: 214/214 on 7.6.10 and 5.1; PSSA 0.
+- The human confirmed D13-D14 and chose version 2.0.0 (D16). Open: Linny's checks on guards with nested KVM, DC time sync, and the Hyper-V feature on Server hosts.
+
 ## 2026-12-05 (repo created; phase 1 reviews)
 
 - Agents: consultant, Pshelly, Linny, Dinny, Commela, Lawra, Contesta

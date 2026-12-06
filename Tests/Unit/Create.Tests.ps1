@@ -2,9 +2,6 @@ BeforeAll {
     # Load the test doubles and write the script copy that runs unelevated
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestDoubles.ps1")
     $script:ScriptUnderTest = New-OZOScriptUnderTest
-    # Set the VM names from the build sheet and the prerequisites URL
-    $script:Alma = "OZO Linux Lab AlmaLinux"
-    $script:Debian = "OZO Linux Lab Debian"
     $script:PrerequisitesURL = "https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/"
     # Make every unmocked Hyper-V command throw, then check that the specific mocks reach the class methods before any test runs
     Add-OZOTestFailClosedMock
@@ -12,9 +9,7 @@ BeforeAll {
     Assert-OZOTestMockReach -Path $script:ScriptUnderTest
     # Get-Result function; returns the result for one VM
     Function Get-Result {
-        # Parameters
         Param ([Object[]]$Results, [String]$VMName)
-        # Return the result whose VMName matches
         $Results | Where-Object { $_.VMName -eq $VMName }
     }
 }
@@ -24,11 +19,35 @@ AfterAll {
     Remove-OZOTestState
 }
 
-Describe "ozo-linux-lab-create-vms" {
+# Each lab's build sheet, as the tests expect it; the AD values come from the old ozo-ad-lab-create-vms.ps1:62-63,173-189
+Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
+    @{
+        Mode = "Linux"
+        FullSizeGB = 180
+        SecondSizeGB = 60
+        VMs = @(
+            @{ TargetVM = "OZO Linux Lab AlmaLinux"; ISOKey = "AlmaLinuxISOPath"; Cpu = 4; Memory = 12GB; MinMemory = 0; Buffer = 0; OSDisk = 80GB; DataCount = 4; Nested = $true; MacSpoof = "On"; SecureBoot = "Off"; Template = ""; TPM = $false; Guard = "On" }
+            @{ TargetVM = "OZO Linux Lab Debian"; ISOKey = "DebianISOPath"; Cpu = 2; Memory = 4GB; MinMemory = 0; Buffer = 0; OSDisk = 40GB; DataCount = 2; Nested = $false; MacSpoof = "Off"; SecureBoot = "Off"; Template = ""; TPM = $false; Guard = "On" }
+        )
+        RollbackCommands = @("Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService")
+    }
+    @{
+        Mode = "AD"
+        FullSizeGB = 256
+        SecondSizeGB = 128
+        VMs = @(
+            @{ TargetVM = "OZO AD Lab Windows AD Domain Controller"; ISOKey = "ServerISOPath"; Cpu = 1; Memory = 2GB; MinMemory = 512MB; Buffer = 5; OSDisk = 128GB; DataCount = 0; Nested = $false; MacSpoof = "Off"; SecureBoot = "On"; Template = "MicrosoftWindows"; TPM = $true; Guard = "Off" }
+            @{ TargetVM = "OZO AD Lab Windows Client"; ISOKey = "ClientISOPath"; Cpu = 2; Memory = 4GB; MinMemory = 512MB; Buffer = 5; OSDisk = 128GB; DataCount = 0; Nested = $false; MacSpoof = "Off"; SecureBoot = "On"; Template = "MicrosoftWindows"; TPM = $true; Guard = "On" }
+        )
+        RollbackCommands = @("Set-VM", "Set-VMMemory", "Set-VMProcessor", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService")
+    }
+) {
     BeforeEach {
-        # Reset the fake environment and create a fresh folder with both ISOs
+        # Reset the fake environment and create a fresh folder with the lab's ISOs
         Add-OZOTestMock
-        $script:Parameters = New-OZOTestEnvironment
+        $script:Parameters = New-OZOTestEnvironment -Mode $Mode
+        $script:First = $VMs[0].TargetVM
+        $script:Second = $VMs[1].TargetVM
     }
 
     Describe "Creating both VMs" {
@@ -37,115 +56,107 @@ Describe "ozo-linux-lab-create-vms" {
             $script:Results = @(& $script:ScriptUnderTest @script:Parameters)
             $script:VHDXDir = $script:Parameters.VHDXDir
         }
-        It "writes one Created result object per VM" {
+        It "writes one Created result object per VM, in build-sheet order" {
             $script:Results.Count | Should -Be 2
-            $script:Results.VMName | Should -Be @($script:Alma, $script:Debian)
+            $script:Results.VMName | Should -Be @($script:First, $script:Second)
             $script:Results.Status | Should -Be @("Created", "Created")
-            $script:Results[0].PSObject.TypeNames | Should -Contain "OZOLinuxLabVMResult"
             Get-OZOTestLogMessage -Level Error | Should -BeNullOrEmpty
         }
-        It "reports the build-sheet settings in the result objects" {
-            $Alma = Get-Result -Results $script:Results -VMName $script:Alma
-            $Alma.ProcessorCount | Should -Be 4
-            $Alma.MemoryBytes | Should -Be 12GB
-            $Alma.NestedVirtualization | Should -BeTrue
-            $Alma.HyperVSwitch | Should -Be "OZO [Unit] Test Switch"
-            $Alma.ISOPath | Should -Be $script:Parameters.AlmaLinuxISOPath
-            $Alma.OSDiskPath | Should -Be (Join-Path -Path $script:VHDXDir -ChildPath "OZO Linux Lab AlmaLinux.vhdx")
-            $Alma.DataDiskPaths.Count | Should -Be 4
-            $Debian = Get-Result -Results $script:Results -VMName $script:Debian
-            $Debian.ProcessorCount | Should -Be 2
-            $Debian.MemoryBytes | Should -Be 4GB
-            $Debian.NestedVirtualization | Should -BeFalse
-            $Debian.DataDiskPaths.Count | Should -Be 2
-        }
-        It "reports the exact disk, ISO and switch values for <TargetVM>" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; ISOKey = "AlmaLinuxISOPath"; Count = 4 }
-            @{ TargetVM = "OZO Linux Lab Debian"; ISOKey = "DebianISOPath"; Count = 2 }
-        ) {
-            $Result = Get-Result -Results $script:Results -VMName $TargetVM
-            $Expected = @(For ($Disk = 1; $Disk -le $Count; $Disk++) { Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + " Data " + $Disk + ".vhdx") })
-            $Result.DataDiskPaths | Should -Be $Expected
-            $Result.OSDiskPath | Should -Be (Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + ".vhdx"))
-            $Result.ISOPath | Should -Be $script:Parameters[$ISOKey]
-            $Result.HyperVSwitch | Should -Be "OZO [Unit] Test Switch"
-        }
-        It "keeps the output shape: the OZOLinuxLabVMResult type name and the property names in order" {
+        It "keeps the output shape: the OZOLabVMResult type name and the property names in order" {
             # Callers depend on this shape after 1.0.0; change it only in a compatible way
-            $script:Results[0].PSObject.TypeNames[0] | Should -Be "OZOLinuxLabVMResult"
-            @($script:Results[0].PSObject.Properties.Name) | Should -Be @("VMName", "Status", "ProcessorCount", "MemoryBytes", "NestedVirtualization", "HyperVSwitch", "ISOPath", "OSDiskPath", "DataDiskPaths", "Messages")
-            ,$script:Results[0].DataDiskPaths | Should -BeOfType [String[]]
-            ,$script:Results[0].Messages | Should -BeOfType [String[]]
+            $script:Results[0].PSObject.TypeNames[0] | Should -Be "OZOLabVMResult"
+            @($script:Results[0].PSObject.Properties.Name) | Should -Be @("VMName", "Lab", "Status", "ProcessorCount", "MemoryBytes", "DynamicMemory", "NestedVirtualization", "SecureBoot", "HyperVSwitch", "ISOPath", "OSDiskPath", "DataDiskPaths", "Messages")
+            , $script:Results[0].DataDiskPaths | Should -BeOfType [String[]]
+            , $script:Results[0].Messages | Should -BeOfType [String[]]
+        }
+        It "reports the build-sheet values and paths for <TargetVM>" -ForEach $VMs {
+            $Result = Get-Result -Results $script:Results -VMName $TargetVM
+            $Result.Lab | Should -Be $Mode
+            $Result.ProcessorCount | Should -Be $Cpu
+            $Result.MemoryBytes | Should -Be $Memory
+            $Result.DynamicMemory | Should -Be ($MinMemory -gt 0)
+            $Result.NestedVirtualization | Should -Be $Nested
+            $Result.SecureBoot | Should -Be ($SecureBoot -eq "On")
+            $Result.HyperVSwitch | Should -Be "OZO [Unit] Test Switch"
+            $Result.ISOPath | Should -Be $script:Parameters[$ISOKey]
+            $Result.OSDiskPath | Should -Be (Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + ".vhdx"))
+            $Expected = @(For ($Disk = 1; $Disk -le $DataCount; $Disk++) { Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + " Data " + $Disk + ".vhdx") })
+            @($Result.DataDiskPaths) | Should -Be $Expected
         }
         It "never starts a VM" {
             Should -Invoke -CommandName Start-VM -Times 0 -Exactly
         }
-        It "creates <TargetVM> as Generation 2 with <MemoryBytes> bytes, an <OSDiskBytes>-byte OS disk and the switch" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; MemoryBytes = 12GB; OSDiskBytes = 80GB }
-            @{ TargetVM = "OZO Linux Lab Debian"; MemoryBytes = 4GB; OSDiskBytes = 40GB }
-        ) {
+        It "creates <TargetVM> as Generation 2 with <Memory> startup bytes, a <OSDisk>-byte OS disk and the switch" -ForEach $VMs {
             $OSDiskPath = Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + ".vhdx")
             Should -Invoke -CommandName New-VM -Times 1 -Exactly -ParameterFilter {
-                $Name -eq $TargetVM -and $Generation -eq 2 -and $MemoryStartupBytes -eq $MemoryBytes -and $SwitchName -eq "OZO [Unit] Test Switch" -and $NewVHDPath -eq $OSDiskPath -and $NewVHDSizeBytes -eq $OSDiskBytes
+                $Name -eq $TargetVM -and $Generation -eq 2 -and $MemoryStartupBytes -eq $Memory -and $SwitchName -eq "OZO [Unit] Test Switch" -and $NewVHDPath -eq $OSDiskPath -and $NewVHDSizeBytes -eq $OSDisk
             }
         }
-        It "sets <ExpectedCount> vCPUs, start action Nothing, stop action ShutDown, standard checkpoints and no automatic checkpoints on <TargetVM>" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; ExpectedCount = 4 }
-            @{ TargetVM = "OZO Linux Lab Debian"; ExpectedCount = 2 }
-        ) {
+        It "sets <Cpu> vCPUs, start action Nothing, stop action ShutDown, and checkpoints and automatic checkpoints off on <TargetVM>" -ForEach $VMs {
             Should -Invoke -CommandName Set-VM -Times 1 -Exactly -ParameterFilter {
-                $Name -eq $TargetVM -and $ProcessorCount -eq $ExpectedCount -and "$AutomaticStartAction" -eq "Nothing" -and "$AutomaticStopAction" -eq "ShutDown" -and "$CheckpointType" -eq "Standard" -and $AutomaticCheckpointsEnabled -eq $false
+                $Name -eq $TargetVM -and $ProcessorCount -eq $Cpu -and "$AutomaticStartAction" -eq "Nothing" -and "$AutomaticStopAction" -eq "ShutDown" -and "$CheckpointType" -eq "Disabled" -and $AutomaticCheckpointsEnabled -eq $false
             }
         }
-        It "sets <MemoryBytes> bytes of static memory on <TargetVM>" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; MemoryBytes = 12GB }
-            @{ TargetVM = "OZO Linux Lab Debian"; MemoryBytes = 4GB }
-        ) {
-            Should -Invoke -CommandName Set-VMMemory -Times 1 -Exactly -ParameterFilter {
-                $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $false -and $StartupBytes -eq $MemoryBytes
+        It "sets the memory of <TargetVM>: <Memory> bytes, minimum <MinMemory> (0 means static), buffer <Buffer>" -ForEach $VMs {
+            # Determine if the VM has dynamic memory
+            If ($MinMemory -gt 0) {
+                Should -Invoke -CommandName Set-VMMemory -Times 1 -Exactly -ParameterFilter {
+                    $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $true -and $StartupBytes -eq $Memory -and $MinimumBytes -eq $MinMemory -and $MaximumBytes -eq $Memory -and $Buffer -eq $Buffer
+                }
+            } Else {
+                Should -Invoke -CommandName Set-VMMemory -Times 1 -Exactly -ParameterFilter {
+                    $VMName -eq $TargetVM -and $DynamicMemoryEnabled -eq $false -and $StartupBytes -eq $Memory -and $null -eq $MinimumBytes
+                }
             }
         }
-        It "sets nested virtualization to <Nested> and processor compatibility off on <TargetVM>" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; Nested = $true }
-            @{ TargetVM = "OZO Linux Lab Debian"; Nested = $false }
-        ) {
+        It "sets nested virtualization to <Nested> and processor compatibility off on <TargetVM>" -ForEach $VMs {
             Should -Invoke -CommandName Set-VMProcessor -Times 1 -Exactly -ParameterFilter {
                 $VMName -eq $TargetVM -and $ExposeVirtualizationExtensions -eq $Nested -and $CompatibilityForMigrationEnabled -eq $false
             }
         }
-        It "creates and attaches <Count> dynamic 10 GB data disks for <TargetVM>" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; Count = 4 }
-            @{ TargetVM = "OZO Linux Lab Debian"; Count = 2 }
-        ) {
-            For ($Disk = 1; $Disk -le $Count; $Disk++) {
+        It "creates and attaches <DataCount> dynamic 10 GB data disks for <TargetVM>" -ForEach $VMs {
+            For ($Disk = 1; $Disk -le $DataCount; $Disk++) {
                 $DiskPath = Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + " Data " + $Disk + ".vhdx")
                 Should -Invoke -CommandName New-VHD -Times 1 -Exactly -ParameterFilter { $Path -eq $DiskPath -and $SizeBytes -eq 10GB -and $Dynamic.IsPresent }
                 Should -Invoke -CommandName Add-VMHardDiskDrive -Times 1 -Exactly -ParameterFilter { $VMName -eq $TargetVM -and $Path -eq $DiskPath -and "$ControllerType" -eq "SCSI" }
             }
-            $NotExpected = Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + " Data " + ($Count + 1) + ".vhdx")
+            $NotExpected = Join-Path -Path $script:VHDXDir -ChildPath ($TargetVM + " Data " + ($DataCount + 1) + ".vhdx")
             Should -Invoke -CommandName New-VHD -Times 0 -Exactly -ParameterFilter { $Path -eq $NotExpected }
         }
-        It "creates exactly six data disks and the two OS disks, and no other files" {
-            Should -Invoke -CommandName New-VHD -Times 6 -Exactly
-            @(Get-ChildItem -LiteralPath $script:VHDXDir -File).Count | Should -Be 8
+        It "creates only the OS and data disks, and no other files" {
+            $DataTotal = $VMs[0].DataCount + $VMs[1].DataCount
+            Should -Invoke -CommandName New-VHD -Times $DataTotal -Exactly
+            @(Get-ChildItem -LiteralPath $script:VHDXDir -File).Count | Should -Be ($DataTotal + 2)
         }
-        It "adds the ISO as a DVD drive and makes it the first boot device with Secure Boot off on <TargetVM>" -ForEach @(
-            @{ TargetVM = "OZO Linux Lab AlmaLinux"; ISOKey = "AlmaLinuxISOPath" }
-            @{ TargetVM = "OZO Linux Lab Debian"; ISOKey = "DebianISOPath" }
-        ) {
+        It "adds the ISO as a DVD drive, makes it the first boot device and sets Secure Boot <SecureBoot> on <TargetVM>" -ForEach $VMs {
             $ISOPath = $script:Parameters[$ISOKey]
             Should -Invoke -CommandName Add-VMDvdDrive -Times 1 -Exactly -ParameterFilter { $VMName -eq $TargetVM -and $Path -eq $ISOPath -and $Passthru.IsPresent }
             Should -Invoke -CommandName Set-VMFirmware -Times 1 -Exactly -ParameterFilter {
-                $VMName -eq $TargetVM -and "$EnableSecureBoot" -eq "Off" -and $FirstBootDevice.DvdVMName -eq $TargetVM -and $FirstBootDevice.DvdPath -eq $ISOPath
+                $VMName -eq $TargetVM -and "$EnableSecureBoot" -eq $SecureBoot -and "$SecureBootTemplate" -eq $Template -and $FirstBootDevice.DvdVMName -eq $TargetVM -and $FirstBootDevice.DvdPath -eq $ISOPath
             }
         }
-        It "turns on MAC address spoofing on the AlmaLinux VM only" {
-            Should -Invoke -CommandName Set-VMNetworkAdapter -Times 1 -Exactly -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" -and "$MacAddressSpoofing" -eq "On" }
-            Should -Invoke -CommandName Set-VMNetworkAdapter -Times 1 -Exactly
+        It "gives <TargetVM> a virtual TPM: <TPM>, with the key protector set before the TPM is enabled" -ForEach $VMs {
+            # Determine if a TPM is expected
+            If ($TPM -eq $true) {
+                Should -Invoke -CommandName Set-VMKeyProtector -Times 1 -Exactly -ParameterFilter { $VMName -eq $TargetVM -and $NewLocalKeyProtector.IsPresent }
+                Should -Invoke -CommandName Enable-VMTPM -Times 1 -Exactly -ParameterFilter { $VMName -eq $TargetVM }
+                $Log = @((Get-OZOTestState).CallLog)
+                [Array]::IndexOf($Log, "Set-VMKeyProtector " + $TargetVM) | Should -BeLessThan ([Array]::IndexOf($Log, "Enable-VMTPM " + $TargetVM))
+            } Else {
+                Should -Invoke -CommandName Set-VMKeyProtector -Times 0 -Exactly -ParameterFilter { $VMName -eq $TargetVM }
+                Should -Invoke -CommandName Enable-VMTPM -Times 0 -Exactly -ParameterFilter { $VMName -eq $TargetVM }
+            }
         }
-        It "turns on every integration service of both VMs" {
-            Should -Invoke -CommandName Get-VMIntegrationService -Times 1 -Exactly -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
-            Should -Invoke -CommandName Get-VMIntegrationService -Times 1 -Exactly -ParameterFilter { $VMName -eq "OZO Linux Lab Debian" }
+        It "sets MAC address spoofing <MacSpoof> and DHCP and router guard <Guard> on <TargetVM> (PaulBlart L7)" -ForEach $VMs {
+            Should -Invoke -CommandName Set-VMNetworkAdapter -Times 1 -Exactly -ParameterFilter {
+                $VMName -eq $TargetVM -and "$MacAddressSpoofing" -eq $MacSpoof -and "$DhcpGuard" -eq $Guard -and "$RouterGuard" -eq $Guard
+            }
+        }
+        It "turns on every integration service of both VMs, read from each VM" {
+            ForEach ($VM in $VMs) {
+                $Target = $VM.TargetVM
+                Should -Invoke -CommandName Get-VMIntegrationService -Times 1 -Exactly -ParameterFilter { $VMName -eq $Target }
+            }
             Should -Invoke -CommandName Enable-VMIntegrationService -Times 12 -Exactly
         }
         It "doesn't remove anything" {
@@ -153,52 +164,83 @@ Describe "ozo-linux-lab-create-vms" {
         }
         It "logs the start, each VM and the end" {
             $Messages = @(Get-OZOTestLogMessage -Level Information)
-            $Messages[0] | Should -Be "Process starting."
+            $Messages[0] | Should -Be ("Process starting (" + $Mode + " lab).")
             $Messages[-1] | Should -Be "Process complete."
-            ($Messages -join "`n") | Should -Match "OZO Linux Lab AlmaLinux: Created"
-            ($Messages -join "`n") | Should -Match "OZO Linux Lab Debian: Created"
+            ($Messages -join "`n") | Should -Match ([Regex]::Escape($script:First + ": Created"))
+            ($Messages -join "`n") | Should -Match ([Regex]::Escape($script:Second + ": Created"))
+        }
+    }
+
+    Describe "Switch fallback" {
+        BeforeEach {
+            # Use the default switch name, so the fallback runs
+            $script:Parameters.Remove("HyperVSwitch")
+        }
+        It "case <Case>: <Description>" -ForEach @(
+            @{ Case = 1; Description = "only OZO Lab NAT exists: uses it"; Switches = @("OZO Lab NAT", "Default Switch"); Bound = $null; Status = "Created"; Used = "OZO Lab NAT"; Pattern = $null }
+            @{ Case = 2; Description = "only OZO AD Lab NAT exists: uses it and logs that"; Switches = @("OZO AD Lab NAT"); Bound = $null; Status = "Created"; Used = "OZO AD Lab NAT"; Pattern = "Using the existing switch 'OZO AD Lab NAT'" }
+            @{ Case = 3; Description = "both exist: stops and asks for -HyperVSwitch (the human's decision)"; Switches = @("OZO Lab NAT", "OZO AD Lab NAT"); Bound = $null; Status = "Invalid"; Used = $null; Pattern = "Choose one with -HyperVSwitch" }
+            @{ Case = 4; Description = "neither exists: names OZO Lab NAT and the prerequisites"; Switches = @("Default Switch"); Bound = $null; Status = "Invalid"; Used = $null; Pattern = "switch 'OZO Lab NAT' was not found. Run ozo-lab-implement-prerequisites -Installation" }
+            @{ Case = 5; Description = "an explicit missing name doesn't fall back to OZO AD Lab NAT"; Switches = @("OZO AD Lab NAT"); Bound = "Missing Switch"; Status = "Invalid"; Used = $null; Pattern = "switch 'Missing Switch' was not found" }
+            @{ Case = 6; Description = "an explicit OZO AD Lab NAT works while both exist"; Switches = @("OZO Lab NAT", "OZO AD Lab NAT"); Bound = "OZO AD Lab NAT"; Status = "Created"; Used = "OZO AD Lab NAT"; Pattern = $null }
+            @{ Case = 7; Description = "an explicit OZO Lab NAT works while both exist"; Switches = @("OZO Lab NAT", "OZO AD Lab NAT"); Bound = "OZO Lab NAT"; Status = "Created"; Used = "OZO Lab NAT"; Pattern = $null }
+            @{ Case = 8; Description = "a name that only starts with the lab switch name isn't the lab switch"; Switches = @("OZO Lab NAT Old"); Bound = $null; Status = "Invalid"; Used = $null; Pattern = "switch 'OZO Lab NAT' was not found" }
+        ) {
+            (Get-OZOTestState).Switches = $Switches
+            # Determine if a switch name is given
+            If ($null -ne $Bound) { $script:Parameters.HyperVSwitch = $Bound }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            $Results.Status | Should -Be @($Status, $Status)
+            # Determine if the VMs were created
+            If ($null -ne $Used) {
+                $Results.HyperVSwitch | Should -Be @($Used, $Used)
+                Should -Invoke -CommandName New-VM -Times 2 -Exactly -ParameterFilter { $SwitchName -eq $Used }
+            } Else {
+                Should -Invoke -CommandName New-VM -Times 0 -Exactly
+                ($Results[0].Messages -join " ") | Should -Match ([Regex]::Escape($script:PrerequisitesURL))
+            }
+            # Determine if a message is expected
+            If ($null -ne $Pattern) {
+                ((Get-OZOTestLogMessage) -join " ") | Should -Match ([Regex]::Escape($Pattern))
+            }
         }
     }
 
     Describe "Skipping and per-VM checks" {
         It "skips an existing VM and still creates the other" {
-            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $script:Alma })
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $script:First })
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            (Get-Result -Results $Results -VMName $script:Alma).Status | Should -Be "Skipped"
-            (Get-Result -Results $Results -VMName $script:Debian).Status | Should -Be "Created"
-            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq "OZO Linux Lab AlmaLinux" }
-            Should -Invoke -CommandName New-VM -Times 1 -Exactly -ParameterFilter { $Name -eq "OZO Linux Lab Debian" }
+            (Get-Result -Results $Results -VMName $script:First).Status | Should -Be "Skipped"
+            (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $script:First }
+            Should -Invoke -CommandName New-VM -Times 1 -Exactly -ParameterFilter { $Name -eq $script:Second }
             Get-OZOTestLogMessage -Level Error | Should -BeNullOrEmpty
         }
         It "doesn't treat a VM whose name only starts with the lab VM name as the lab VM" {
-            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO Linux Lab AlmaLinux Old" })
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = ($script:First + " Old") })
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            (Get-Result -Results $Results -VMName $script:Alma).Status | Should -Be "Created"
+            (Get-Result -Results $Results -VMName $script:First).Status | Should -Be "Created"
         }
         It "marks a VM invalid when its ISO is missing and still creates the other" {
-            Remove-Item -LiteralPath $script:Parameters.DebianISOPath
+            Remove-Item -LiteralPath $script:Parameters[$VMs[1].ISOKey]
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            $Debian = Get-Result -Results $Results -VMName $script:Debian
-            $Debian.Status | Should -Be "Invalid"
-            ($Debian.Messages -join " ") | Should -Match "Cannot find the ISO"
-            (Get-Result -Results $Results -VMName $script:Alma).Status | Should -Be "Created"
-            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq "OZO Linux Lab Debian" }
-            ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match "OZO Linux Lab Debian: Invalid"
+            $Second = Get-Result -Results $Results -VMName $script:Second
+            $Second.Status | Should -Be "Invalid"
+            ($Second.Messages -join " ") | Should -Match "Cannot find the ISO"
+            (Get-Result -Results $Results -VMName $script:First).Status | Should -Be "Created"
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $script:Second }
+            ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match ([Regex]::Escape($script:Second + ": Invalid"))
         }
-        It "marks a VM invalid when its <Disk> VHDX file already exists, and leaves that file alone" -ForEach @(
-            @{ Disk = "OS"; FileName = "OZO Linux Lab AlmaLinux.vhdx" }
-            @{ Disk = "third data"; FileName = "OZO Linux Lab AlmaLinux Data 3.vhdx" }
-        ) {
-            $Existing = Join-Path -Path $script:Parameters.VHDXDir -ChildPath $FileName
+        It "marks a VM invalid when its OS VHDX file already exists, leaves that file alone and never deletes it (old AD rollback defect)" {
+            $Existing = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($script:First + ".vhdx")
             Set-Content -LiteralPath $Existing -Value "keep me"
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            $Alma = Get-Result -Results $Results -VMName $script:Alma
-            $Alma.Status | Should -Be "Invalid"
-            ($Alma.Messages -join " ") | Should -Match "already exists"
-            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq "OZO Linux Lab AlmaLinux" }
-            Should -Invoke -CommandName New-VHD -Times 0 -Exactly -ParameterFilter { $Path -like "*AlmaLinux*" }
+            $First = Get-Result -Results $Results -VMName $script:First
+            $First.Status | Should -Be "Invalid"
+            ($First.Messages -join " ") | Should -Match "already exists"
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $script:First }
             Get-Content -LiteralPath $Existing | Should -Be "keep me"
-            (Get-Result -Results $Results -VMName $script:Debian).Status | Should -Be "Created"
+            (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
         }
         It "marks both VMs invalid when the VM list can't be read" {
             Mock -CommandName Get-VM -MockWith { Write-Error -Message "Injected Get-VM failure" }
@@ -212,7 +254,7 @@ Describe "ozo-linux-lab-create-vms" {
     Describe "Environment checks" {
         It "creates nothing and points to the prerequisites when <Case>" -ForEach @(
             @{ Case = "the Hyper-V feature is disabled"; Setup = { (Get-OZOTestState).FeatureState = "Disabled" }; Pattern = "Hyper-V feature is not enabled" }
-            @{ Case = "the Hyper-V feature is pending a restart"; Setup = { (Get-OZOTestState).FeatureState = "EnablePending" }; Pattern = "Hyper-V feature is not enabled" }
+            @{ Case = "the Hyper-V feature is pending a restart (state, not presence; old AD defect)"; Setup = { (Get-OZOTestState).FeatureState = "EnablePending" }; Pattern = "Hyper-V feature is not enabled" }
             @{ Case = "the Hyper-V feature can't be read"; Setup = { Mock -CommandName Get-WindowsOptionalFeature -MockWith { Write-Error -Message "Injected feature failure" } }; Pattern = "Unable to check the Hyper-V feature" }
             @{ Case = "the switch is missing"; Setup = { (Get-OZOTestState).Switches = @("Default Switch") }; Pattern = "switch 'OZO \[Unit] Test Switch' was not found" }
             @{ Case = "the switches can't be listed"; Setup = { Mock -CommandName Get-VMSwitch -MockWith { Write-Error -Message "Injected switch failure" } }; Pattern = "Unable to list the Hyper-V switches" }
@@ -246,27 +288,26 @@ Describe "ozo-linux-lab-create-vms" {
 
     Describe "Free-space warning" {
         It "warns when the VHDX drive would drop below 50 GB free" {
-            # Both VMs at full size need 180 GB; 200 GB free leaves 20 GB
-            (Get-OZOTestState).FreeBytes = [Int64]200GB
+            # Both VMs at full size need FullSizeGB; that plus 20 GB free leaves 20 GB
+            (Get-OZOTestState).FreeBytes = [Int64](($FullSizeGB + 20) * 1GB)
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
             $Results.Status | Should -Be @("Created", "Created")
-            ((Get-OZOTestLogMessage -Level Warning) -join " ") | Should -Match "180 GB.*20 GB will be left, below the recommended 50 GB"
+            ((Get-OZOTestLogMessage -Level Warning) -join " ") | Should -Match ("\(" + $FullSizeGB + " GB\), 20 GB will be left, below the recommended 50 GB")
         }
         It "counts only the VMs that will be created" {
-            # Only Debian (60 GB) will be created; 120 GB free leaves 60 GB
-            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $script:Alma })
-            (Get-OZOTestState).FreeBytes = [Int64]120GB
+            # Only the second VM will be created; its size plus 60 GB free leaves 60 GB
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $script:First })
+            (Get-OZOTestState).FreeBytes = [Int64](($SecondSizeGB + 60) * 1GB)
             $null = & $script:ScriptUnderTest @script:Parameters
             Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
         }
         It "doesn't warn when exactly 50 GB would be left" {
-            # Both VMs at full size need 180 GB
-            (Get-OZOTestState).FreeBytes = [Int64](180GB + 50GB)
+            (Get-OZOTestState).FreeBytes = [Int64](($FullSizeGB + 50) * 1GB)
             $null = & $script:ScriptUnderTest @script:Parameters
             Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
         }
         It "warns when 1 byte less than 50 GB would be left" {
-            (Get-OZOTestState).FreeBytes = [Int64](180GB + 50GB - 1)
+            (Get-OZOTestState).FreeBytes = [Int64](($FullSizeGB + 50) * 1GB - 1)
             $null = & $script:ScriptUnderTest @script:Parameters
             @(Get-OZOTestLogMessage -Level Warning).Count | Should -Be 1
         }
@@ -292,104 +333,89 @@ Describe "ozo-linux-lab-create-vms" {
     }
 
     Describe "Rollback" {
-        It "rolls back the AlmaLinux VM and only its new files when <Command> fails" -ForEach @(
-            @{ Command = "Set-VM" }
-            @{ Command = "Set-VMMemory" }
-            @{ Command = "Set-VMProcessor" }
-            @{ Command = "New-VHD" }
-            @{ Command = "Add-VMHardDiskDrive" }
-            @{ Command = "Add-VMDvdDrive" }
-            @{ Command = "Set-VMFirmware" }
-            @{ Command = "Set-VMNetworkAdapter" }
-            @{ Command = "Get-VMIntegrationService" }
-            @{ Command = "Enable-VMIntegrationService" }
-        ) {
+        It "rolls back the first VM and only its new files when <_> fails" -ForEach $RollbackCommands {
+            $Command = $_
+            $Target = $script:First
             # Create an unrelated VHDX file that must survive the rollback
             $Unrelated = Join-Path -Path $script:Parameters.VHDXDir -ChildPath "Unrelated.vhdx"
             Set-Content -LiteralPath $Unrelated -Value "keep me"
-            # Fail the step for the AlmaLinux VM only; determine if the command is Set-VMFirmware
+            # Fail the step for the first VM only; determine the command, because some need parameter types removed
             If ($Command -eq "Set-VMFirmware") {
-                # Command is Set-VMFirmware; remove the FirstBootDevice type so the fake DVD drive object binds
-                Mock -CommandName $Command -RemoveParameterType FirstBootDevice -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
-            # ElseIf determine if the command is Enable-VMIntegrationService
+                Mock -CommandName $Command -RemoveParameterType FirstBootDevice -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq $Target }
             } ElseIf ($Command -eq "Enable-VMIntegrationService") {
-                # Command is Enable-VMIntegrationService; remove the VMIntegrationService type so the fake service objects bind
-                Mock -CommandName $Command -RemoveParameterType VMIntegrationService -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMIntegrationService.ServiceVMName -eq "OZO Linux Lab AlmaLinux" }
-            # ElseIf determine if the command is New-VHD
+                Mock -CommandName $Command -RemoveParameterType VMIntegrationService -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMIntegrationService.ServiceVMName -eq $Target }
             } ElseIf ($Command -eq "New-VHD") {
-                # Command is New-VHD; fail only the AlmaLinux data disks
-                Mock -CommandName $Command -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Path -like "*AlmaLinux Data*" }
+                Mock -CommandName $Command -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Path -like ("*" + $Target + " Data*") }
             } Else {
-                # Command is another step; fail it for the VM whose name or VMName contains AlmaLinux
-                Mock -CommandName $Command -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { ("" + $VMName + $Name) -match "AlmaLinux" }
+                Mock -CommandName $Command -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq $Target -or $Name -eq $Target }
             }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            $Alma = Get-Result -Results $Results -VMName $script:Alma
-            $Alma.Status | Should -Be "Failed"
-            ($Alma.Messages -join " ") | Should -Match "Injected failure"
-            ($Alma.Messages -join " ") | Should -Match "Rolled back"
-            Should -Invoke -CommandName Remove-VM -Times 1 -Exactly -ParameterFilter { $Name -eq "OZO Linux Lab AlmaLinux" -and $Force.IsPresent }
-            @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter "*AlmaLinux*").Count | Should -Be 0
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "Failed"
+            ($First.Messages -join " ") | Should -Match "Injected failure"
+            ($First.Messages -join " ") | Should -Match "Rolled back"
+            Should -Invoke -CommandName Remove-VM -Times 1 -Exactly -ParameterFilter { $Name -eq $Target -and $Force.IsPresent }
+            @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter ($Target + "*")).Count | Should -Be 0
             Get-Content -LiteralPath $Unrelated | Should -Be "keep me"
-            (Get-OZOTestState).VMs.Name | Should -Not -Contain $script:Alma
-            ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match "OZO Linux Lab AlmaLinux: Failed"
-            # Check that the Debian VM is unaffected
-            (Get-Result -Results $Results -VMName $script:Debian).Status | Should -Be "Created"
-            @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter "*Debian*").Count | Should -Be 3
-        }
-        It "deletes the earlier data disks when the third data disk fails" {
-            Mock -CommandName New-VHD -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Path -like "*AlmaLinux Data 3.vhdx" }
-            $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            (Get-Result -Results $Results -VMName $script:Alma).Status | Should -Be "Failed"
-            Should -Invoke -CommandName New-VHD -Times 2 -Exactly -ParameterFilter { $Path -like "*AlmaLinux Data*" -and $Path -notlike "*Data 3.vhdx" }
-            @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter "*AlmaLinux*").Count | Should -Be 0
+            (Get-OZOTestState).VMs.Name | Should -Not -Contain $Target
+            ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match ([Regex]::Escape($Target + ": Failed"))
+            # Check that the second VM is unaffected
+            (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
+            @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter ($script:Second + "*")).Count | Should -Be ($VMs[1].DataCount + 1)
         }
         It "removes the VM and the OS disk when New-VM fails after creating them" {
+            $Target = $script:First
             Mock -CommandName New-VM -MockWith {
                 $null = New-Item -ItemType File -Path $NewVHDPath -Force
                 (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Name })
                 Write-Error -Message "Injected failure"
-            } -ParameterFilter { $Name -eq "OZO Linux Lab AlmaLinux" }
+            } -ParameterFilter { $Name -eq $Target }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            (Get-Result -Results $Results -VMName $script:Alma).Status | Should -Be "Failed"
+            (Get-Result -Results $Results -VMName $Target).Status | Should -Be "Failed"
             Should -Invoke -CommandName Remove-VM -Times 1 -Exactly
-            Test-Path -LiteralPath (Join-Path -Path $script:Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux.vhdx") | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")) | Should -BeFalse
         }
         It "doesn't call Remove-VM when New-VM fails before creating the VM" {
-            Mock -CommandName New-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq "OZO Linux Lab AlmaLinux" }
+            $Target = $script:First
+            Mock -CommandName New-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            (Get-Result -Results $Results -VMName $script:Alma).Status | Should -Be "Failed"
+            (Get-Result -Results $Results -VMName $Target).Status | Should -Be "Failed"
             Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
         }
         It "stops without claiming a VHDX file that appears after validation" {
-            $Late = Join-Path -Path $script:Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux Data 1.vhdx"
-            Mock -CommandName Set-VMProcessor -MockWith { Set-Content -LiteralPath $Late -Value "not ours" } -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
+            $Target = $script:First
+            # The OS disk is claimed before New-VM, so plant it while Get-VM is read during validation of the second VM; the first VM's New-VM then refuses
+            $Late = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
+            Mock -CommandName Test-OZOPath -MockWith { $true }
+            Mock -CommandName Get-PSDrive -MockWith { Set-Content -LiteralPath $Late -Value "not ours"; [PSCustomObject]@{ Name = $Name; Free = [Int64]500GB } }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            $Alma = Get-Result -Results $Results -VMName $script:Alma
-            $Alma.Status | Should -Be "Failed"
-            ($Alma.Messages -join " ") | Should -Match "appeared after validation"
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "Failed"
+            ($First.Messages -join " ") | Should -Match "appeared after validation"
             Get-Content -LiteralPath $Late | Should -Be "not ours"
-            Test-Path -LiteralPath (Join-Path -Path $script:Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux.vhdx") | Should -BeFalse
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $Target }
         }
         It "reports RollbackFailed and leaves the files when the VM can't be removed" {
-            Mock -CommandName Set-VMMemory -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
+            $Target = $script:First
+            Mock -CommandName Set-VMMemory -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq $Target }
             Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected removal failure" }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            $Alma = Get-Result -Results $Results -VMName $script:Alma
-            $Alma.Status | Should -Be "RollbackFailed"
-            ($Alma.Messages -join " ") | Should -Match "Injected removal failure"
-            ($Alma.Messages -join " ") | Should -Match ([Regex]::Escape("OZO Linux Lab AlmaLinux.vhdx"))
-            Test-Path -LiteralPath (Join-Path -Path $script:Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux.vhdx") | Should -BeTrue
-            ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match "OZO Linux Lab AlmaLinux: RollbackFailed"
-            (Get-Result -Results $Results -VMName $script:Debian).Status | Should -Be "Created"
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "RollbackFailed"
+            ($First.Messages -join " ") | Should -Match "Injected removal failure"
+            ($First.Messages -join " ") | Should -Match ([Regex]::Escape($Target + ".vhdx"))
+            Test-Path -LiteralPath (Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")) | Should -BeTrue
+            ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match ([Regex]::Escape($Target + ": RollbackFailed"))
+            (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
         }
         It "reports RollbackFailed when a VHDX file can't be deleted" {
-            Mock -CommandName Set-VMMemory -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
+            $Target = $script:First
+            Mock -CommandName Set-VMMemory -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq $Target }
             Mock -CommandName Remove-Item -MockWith { Write-Error -Message "Injected delete failure" }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
-            $Alma = Get-Result -Results $Results -VMName $script:Alma
-            $Alma.Status | Should -Be "RollbackFailed"
-            ($Alma.Messages -join " ") | Should -Match "Injected delete failure"
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "RollbackFailed"
+            ($First.Messages -join " ") | Should -Match "Injected delete failure"
             Should -Invoke -CommandName Remove-VM -Times 1 -Exactly
         }
     }
@@ -400,13 +426,13 @@ Describe "ozo-linux-lab-create-vms" {
             $Results.Status | Should -Be @("Declined", "Declined")
             Should -Invoke -CommandName Get-WindowsOptionalFeature -Times 1 -Exactly
             Should -Invoke -CommandName Test-OZOPath -Times 1 -Exactly
-            ForEach ($Command in @("New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMNetworkAdapter", "Enable-VMIntegrationService", "Remove-VM")) {
+            ForEach ($Command in @("New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Enable-VMIntegrationService", "Remove-VM")) {
                 Should -Invoke -CommandName $Command -Times 0 -Exactly
             }
             @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir).Count | Should -Be 0
         }
         It "still reports an existing VM as skipped" {
-            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $script:Debian })
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $script:Second })
             $Results = @(& $script:ScriptUnderTest @script:Parameters -WhatIf)
             $Results.Status | Should -Be @("Declined", "Skipped")
         }
@@ -420,8 +446,8 @@ Describe "ozo-linux-lab-create-vms" {
                 $null = Stop-Transcript
             }
             $Text = Get-Content -LiteralPath $Transcript -Raw
-            $Text | Should -Match ([Regex]::Escape('What if: Performing the operation "Create Hyper-V virtual machine" on target "OZO Linux Lab AlmaLinux"'))
-            $Text | Should -Match ([Regex]::Escape('What if: Performing the operation "Create Hyper-V virtual machine" on target "OZO Linux Lab Debian"'))
+            $Text | Should -Match ([Regex]::Escape('What if: Performing the operation "Create Hyper-V virtual machine" on target "' + $script:First + '"'))
+            $Text | Should -Match ([Regex]::Escape('What if: Performing the operation "Create Hyper-V virtual machine" on target "' + $script:Second + '"'))
         }
         It "creates both VMs with -Confirm:`$false" {
             $Results = @(& $script:ScriptUnderTest @script:Parameters -Confirm:$false)
@@ -430,11 +456,61 @@ Describe "ozo-linux-lab-create-vms" {
     }
 
     Describe "Parameter validation" {
-        It "rejects an empty -<_> before doing anything" -ForEach @("AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir") {
-            $script:Parameters[$_] = ""
-            { & $script:ScriptUnderTest @script:Parameters } | Should -Throw -ErrorId "ParameterArgumentValidationError*"
+        It "rejects an empty ISO path, -HyperVSwitch or -VHDXDir before doing anything" {
+            ForEach ($Name in @($VMs[0].ISOKey, $VMs[1].ISOKey, "HyperVSwitch", "VHDXDir")) {
+                $Copy = $script:Parameters.Clone()
+                $Copy[$Name] = ""
+                { & $script:ScriptUnderTest @Copy } | Should -Throw -ErrorId "ParameterArgumentValidationError*" -Because $Name
+            }
             Should -Invoke -CommandName New-OZOLogger -Times 0 -Exactly
             Should -Invoke -CommandName New-VM -Times 0 -Exactly
         }
+    }
+}
+
+Describe "Lab-specific behaviour" {
+    BeforeEach {
+        Add-OZOTestMock
+    }
+    It "Linux: deletes the earlier data disks when the third data disk fails" {
+        $Parameters = New-OZOTestEnvironment -Mode Linux
+        Mock -CommandName New-VHD -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Path -like "*AlmaLinux Data 3.vhdx" }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        ($Results | Where-Object { $_.VMName -eq "OZO Linux Lab AlmaLinux" }).Status | Should -Be "Failed"
+        Should -Invoke -CommandName New-VHD -Times 2 -Exactly -ParameterFilter { $Path -like "*AlmaLinux Data*" -and $Path -notlike "*Data 3.vhdx" }
+        @(Get-ChildItem -LiteralPath $Parameters.VHDXDir -Filter "*AlmaLinux*").Count | Should -Be 0
+    }
+    It "Linux: stops without claiming a data disk that appears after validation" {
+        $Parameters = New-OZOTestEnvironment -Mode Linux
+        $Late = Join-Path -Path $Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux Data 1.vhdx"
+        Mock -CommandName Set-VMProcessor -MockWith { Set-Content -LiteralPath $Late -Value "not ours" } -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Alma = $Results | Where-Object { $_.VMName -eq "OZO Linux Lab AlmaLinux" }
+        $Alma.Status | Should -Be "Failed"
+        ($Alma.Messages -join " ") | Should -Match "appeared after validation"
+        Get-Content -LiteralPath $Late | Should -Be "not ours"
+        Test-Path -LiteralPath (Join-Path -Path $Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux.vhdx") | Should -BeFalse
+    }
+    It "Linux: marks a VM invalid when its third data disk already exists" {
+        $Parameters = New-OZOTestEnvironment -Mode Linux
+        Set-Content -LiteralPath (Join-Path -Path $Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux Data 3.vhdx") -Value "keep me"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        ($Results | Where-Object { $_.VMName -eq "OZO Linux Lab AlmaLinux" }).Status | Should -Be "Invalid"
+        Should -Invoke -CommandName New-VHD -Times 0 -Exactly -ParameterFilter { $Path -like "*AlmaLinux*" }
+    }
+    It "AD: tells the operator to start the domain controller first" {
+        $Parameters = New-OZOTestEnvironment -Mode AD
+        $null = & $script:ScriptUnderTest @Parameters
+        ((Get-OZOTestLogMessage -Level Information) -join " ") | Should -Match "start 'OZO AD Lab Windows AD Domain Controller' and wait until its setup finishes; then start 'OZO AD Lab Windows Client'"
+    }
+    It "AD: doesn't give the start-order cue when nothing was created" {
+        $Parameters = New-OZOTestEnvironment -Mode AD
+        $null = & $script:ScriptUnderTest @Parameters -WhatIf
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "wait until its setup finishes"
+    }
+    It "Linux: never gives the AD start-order cue" {
+        $Parameters = New-OZOTestEnvironment -Mode Linux
+        $null = & $script:ScriptUnderTest @Parameters
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Domain Controller"
     }
 }

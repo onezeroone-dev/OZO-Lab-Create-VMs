@@ -2,54 +2,64 @@
 
 Last handoff: 2026-12-05
 
-This repo was created on 2026-12-05 to replace both `OZO-AD-Lab-Create-VMs`
-(Gallery `ozo-ad-lab-create-vms` 1.1.0) and `OZO-Linux-Lab-Create-VMs`
-(`ozo-linux-lab-create-vms`, not on the Gallery). Its git history (`main` and
-`development`) was seeded from `OZO-Linux-Lab-Create-VMs`, so the code, tests,
-README and most of these docs still describe the Linux-only script. Phase 1
-(read-only reviews by Pshelly, Linny, Dinny, Commela, Lawra and Contesta) is
-done; phase 2, building the merged script with mutually exclusive `-AD` and
-`-Linux` switches, hasn't started.
+Part of the OZO Lab rework (decisions and release order:
+`~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`). This repo
+replaces `OZO-AD-Lab-Create-VMs` (Gallery 1.1.0) and `OZO-Linux-Lab-Create-VMs`.
 
-Baseline: Contesta ran the inherited unit suite here on 2026-12-05: 102/102 on
-PowerShell 7.6.10 and 5.1, exit 0 (`pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1`).
+On 2026-12-05 Pshelly built `ozo-lab-create-vms.ps1`:
+- mutually exclusive `-AD` and `-Linux` switches;
+- per-lab VM definitions in `[OZOLabVM]::GetDefinitions()`;
+- the `OZO Lab NAT` / `OZO AD Lab NAT` fallback, where both existing is an
+  error (D13);
+- DHCP and router guards on every VM but the DC (D15);
+- checkpoints off for all VMs;
+- `OZOLabVMResult` output;
+- an AD start-order cue (start the DC first).
+
+She deleted `ozo-linux-lab-create-vms.ps1`, adapted the 102 inherited tests
+and parameterised them over both labs. The README and help prose still
+describe the Linux-only script.
+
+**Tests:** `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1`
+(run unelevated). Both gave 214/214, exit 0, on 2026-12-05 (Pshelly, rerun by
+the consultant). PSScriptAnalyzer: 0 findings. Contesta's last audit was of
+the pre-merge suite.
 
 ## Blocker
 
-The human's answers to the open questions below, before Pshelly starts phase 2.
+None.
 
 ## Next steps
 
-1. Ask the human the open questions below, and record each answer in
-   [DECISIONS.md](DECISIONS.md) and in
-   `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md` (Decisions).
-2. Brief Pshelly for phase 2. The design is in
-   `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`
-   (Pshelly "DESIGN create-VMs"; Linny "FOR PSHELLY"; Contesta's test checklist).
-   Key points: rename the script to `ozo-lab-create-vms.ps1` with a new GUID and
-   URIs; generalize `OZOLinuxLabVM` into per-lab definitions; AD values from
-   `OZO-AD-Lab-Create-VMs/ozo-ad-lab-create-vms.ps1:62-63,173-189`; Linux keeps
-   Secure Boot **off**; checkpoints `Disabled` for all VMs; switch fallback.
-   Don't port the old AD script's defects (listed under Contesta in the review).
-3. Pshelly parameterises the suite with `-ForEach` over the two modes and adds
-   the switch-fallback and parameter-set tests; runs it on both editions.
-4. Commela rewrites README, CHANGELOG and help (her outline is in the review);
-   Lawra confirms the copyright line (`Copyright (C) 2025-2026 Andy Lievertz`).
-5. Contesta audits and runs the suite; then the human runs it for real.
+1. **Pshelly:** confirm the version is **1.0.0** (D17) and rerun the suite on both
+   editions.
+2. **Linny's answers (2026-12-05, verified on the lab DC where noted):**
+   - **Guards:** keep DHCP and router guards On for the AlmaLinux VM, so no
+     change. The docs note that a test needing a bridged nested DHCP server
+     or router turns them off for that test.
+   - **Integration services:** keep them all on, including time sync. The
+     DC's time-source change goes into OZO-Lab's server build instead.
+   - **Server hosts:** the Server host question was answered in the
+     prerequisites script (its D10).
+3. **Step 4:** Commela, then Lawra, then Contesta.
+   - Commela rewrites the README, CHANGELOG ("replaces …") and help:
+     - `-AD` / `-Linux`;
+     - `OZOLabVMResult`;
+     - the DC-first start order;
+     - the guards.
+   - Lawra checks `.COPYRIGHT` and `.NOTES`.
+   - Contesta audits and runs the suite.
+4. Run the opt-in live set once (`Tests\Live`, elevated; never run yet). The
+   live-test VM uses static memory because nested virtualisation forbids
+   dynamic memory.
+5. Real run as part of the AD lab rebuild from scratch on `ZA-XPS-8940`.
 
 ## Done but unverified
 
-- Nothing in this repo has changed since the seed.
+- The AD path has never run for real. The AD values follow Contesta's
+  checklist, from the old script.
 
-## Open questions for the human
+## Open questions
 
-- Both `OZO Lab NAT` and `OZO AD Lab NAT` exist: fail with an error (Pshelly's
-  recommendation) or pick the one holding 172.16.1.1 (Linny's suggestion)?
-- Drop the old AD script's user-interactive check (no OZO module dependency)?
-- DC memory: keep dynamic 512 MB minimum / 2 GB maximum, 1 vCPU, or Linny's
-  2 vCPU / 4 GB maximum (or static 2 GB)?
-- Boot from hard disk before DVD for AD VMs (needed if Customize-ISOs adopts a
-  no-prompt ISO; Dinny)?
-- Start the new Gallery name at 1.0.0 (recommended)?
-- Archive `OZO-Linux-Lab-Create-VMs` too? It's also replaced, but wasn't in the
-  three repos named for archiving.
+- None for the human.

@@ -4,38 +4,52 @@
 
 <#PSScriptInfo
     .VERSION 1.0.0
-    .GUID 15911562-b8c2-4cdc-bd8c-cdbe3265f746
+    .GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
-    .COPYRIGHT Copyright (c) 2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
-    .TAGS Hyper-V Linux AlmaLinux Debian Lab
-    .LICENSEURI https://github.com/onezeroone-dev/OZO-Linux-Lab-Create-VMs/blob/main/LICENSE
-    .PROJECTURI https://github.com/onezeroone-dev/OZO-Linux-Lab-Create-VMs
+    .COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
+    .TAGS Hyper-V Lab ActiveDirectory Linux AlmaLinux Debian
+    .LICENSEURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/LICENSE
+    .PROJECTURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs
     .ICONURI
-    .EXTERNALMODULEDEPENDENCIES
+    .EXTERNALMODULEDEPENDENCIES OZOFiles,OZOLogger
     .REQUIREDSCRIPTS
     .EXTERNALSCRIPTDEPENDENCIES
-    .RELEASENOTES https://github.com/onezeroone-dev/OZO-Linux-Lab-Create-VMs/blob/main/CHANGELOG.md
+    .RELEASENOTES https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/CHANGELOG.md
     .PRIVATEDATA
 #>
 
 <#
     .SYNOPSIS
-    Creates the two Hyper-V virtual machines for the One Zero One Linux Lab.
+    Creates the Hyper-V virtual machines for the One Zero One Lab: the Active Directory lab with -AD, or the Linux lab with -Linux.
     .DESCRIPTION
-    The ozo-linux-lab-create-vms script creates the OZO Linux Lab AlmaLinux and OZO Linux Lab Debian virtual machines (VMs) in Hyper-V, with the settings from the OZO Linux Lab build sheet: Generation 2, static memory, Secure Boot off, processor compatibility off, a dynamic OS disk, dynamic data disks for ZFS pools, the installation ISO as the first boot device, standard checkpoints with automatic checkpoints off, and all integration services on. The AlmaLinux VM also gets nested virtualization and MAC address spoofing, so it can run KVM guests.
+    The ozo-lab-create-vms script creates the virtual machines (VMs) for one of the One Zero One (OZO) labs in Hyper-V. It replaces ozo-ad-lab-create-vms and ozo-linux-lab-create-vms. Choose one lab:
 
-    The script assumes the environment from the One Zero One Active Directory (AD) Lab installation prerequisites: the Hyper-V feature is enabled and the "OZO AD Lab NAT" switch exists. For those steps, see Active Directory Lab Part III: Installation Prerequisites at https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/ .
+    -AD creates "OZO AD Lab Windows AD Domain Controller" (1 vCPU, dynamic memory from 512 MB to 2 GB) and "OZO AD Lab Windows Client" (2 vCPUs, dynamic memory from 512 MB to 4 GB) from the two custom ISOs, each with a 128 GB OS disk, Secure Boot with the Microsoft Windows template, and a virtual TPM. Start the domain controller first, and start the client after the domain controller has finished its setup.
+
+    -Linux creates "OZO Linux Lab AlmaLinux" (4 vCPUs, 12 GB static memory, an 80 GB OS disk and four 10 GB data disks, nested virtualization and MAC address spoofing) and "OZO Linux Lab Debian" (2 vCPUs, 4 GB static memory, a 40 GB OS disk and two 10 GB data disks), with Secure Boot off, because the distributions don't sign the OpenZFS kernel modules.
+
+    Every VM is Generation 2, has the installation ISO as its first boot device, checkpoints and automatic checkpoints off, and all integration services on. DHCP guard and router guard are on for every VM except the domain controller, which is the lab's DHCP server.
+
+    The VMs connect to the "OZO Lab NAT" switch from ozo-lab-implement-prerequisites. A host that only has the older "OZO AD Lab NAT" switch keeps using it; if both exist, the script stops and asks you to choose one with -HyperVSwitch.
 
     Before it creates anything, the script checks that the Hyper-V feature is enabled, that the switch exists and that the VHDX folder is writable. For each VM, it then checks that the ISO exists and that none of the VM's VHDX files exist yet. A VM that already exists is skipped. If a step fails part-way, the script removes that VM and deletes only the VHDX files that this run created. It warns if the VHDX drive would have less than 50 GB free once every new disk grows to its full size.
 
-    The script writes one result object per VM to the pipeline, and writes its messages through OZOLogger.
+    The script writes one OZOLabVMResult object per VM to the pipeline, and writes its messages through OZOLogger.
+    .PARAMETER AD
+    Creates the Active Directory lab VMs. You can't use it with -Linux.
+    .PARAMETER Linux
+    Creates the Linux lab VMs. You can't use it with -AD.
+    .PARAMETER ClientISOPath
+    Specifies the path to the custom Windows client ISO. AD only. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Client.iso.
+    .PARAMETER ServerISOPath
+    Specifies the path to the custom Windows Server ISO. AD only. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Server.iso.
     .PARAMETER AlmaLinuxISOPath
-    Specifies the path to the AlmaLinux 10 installation ISO. The default is $Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso.
+    Specifies the path to the AlmaLinux 10 installation ISO. Linux only. The default is $Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso.
     .PARAMETER DebianISOPath
-    Specifies the path to the Debian 13 netinst ISO. The default is $Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso.
+    Specifies the path to the Debian 13 netinst ISO. Linux only. The default is $Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso.
     .PARAMETER HyperVSwitch
-    Specifies the name of the Hyper-V switch to connect the VMs to. The default is "OZO AD Lab NAT".
+    Specifies the name of the Hyper-V switch to connect the VMs to. By default, the script uses "OZO Lab NAT", or an existing "OZO AD Lab NAT" if only that switch exists. A name you give is used exactly, without that fallback.
     .PARAMETER VHDXDir
     Specifies the folder for the VHDX files. The default is $Env:ProgramData\Microsoft\Windows\Virtual Hard Disks.
     .PARAMETER WhatIf
@@ -43,38 +57,45 @@
     .PARAMETER Confirm
     Prompts you for confirmation before creating each VM.
     .EXAMPLE
-    ozo-linux-lab-create-vms
-    Creates both VMs with the default ISO paths, switch and VHDX folder.
+    ozo-lab-create-vms -AD
+    Creates the two AD lab VMs from the custom ISOs in your Downloads folder.
     .EXAMPLE
-    ozo-linux-lab-create-vms -AlmaLinuxISOPath "D:\ISO\AlmaLinux-10.3-x86_64-boot.iso" -DebianISOPath "D:\ISO\debian-13.8.0-amd64-netinst.iso"
-    Creates both VMs from ISOs in D:\ISO.
+    ozo-lab-create-vms -Linux
+    Creates the two Linux lab VMs with the default ISO paths, switch and VHDX folder.
     .EXAMPLE
-    ozo-linux-lab-create-vms -WhatIf
+    ozo-lab-create-vms -Linux -AlmaLinuxISOPath "D:\ISO\AlmaLinux-10.3-x86_64-boot.iso" -DebianISOPath "D:\ISO\debian-13.8.0-amd64-netinst.iso"
+    Creates the Linux lab VMs from ISOs in D:\ISO.
+    .EXAMPLE
+    ozo-lab-create-vms -AD -WhatIf
     Runs the checks and shows which VMs would be created, without creating anything.
     .EXAMPLE
-    ozo-linux-lab-create-vms | Format-Table -Property VMName,Status
-    Creates both VMs and shows the status of each.
+    ozo-lab-create-vms -AD | Format-Table -Property VMName,Status
+    Creates the AD lab VMs and shows the status of each.
     .INPUTS
     None. You can't pipe objects to this script.
     .OUTPUTS
-    PSCustomObject. One OZOLinuxLabVMResult object per VM, with the properties VMName, Status, ProcessorCount, MemoryBytes, NestedVirtualization, HyperVSwitch, ISOPath, OSDiskPath, DataDiskPaths and Messages. Status is Created, Skipped (the VM already exists), Invalid (a check failed, so nothing was created), Declined (-WhatIf, or the confirmation was declined), Failed (a step failed and the VM and its new files were removed) or RollbackFailed (a step failed and the clean-up didn't finish; see Messages).
+    PSCustomObject. One OZOLabVMResult object per VM, with the properties VMName, Lab, Status, ProcessorCount, MemoryBytes, DynamicMemory, NestedVirtualization, SecureBoot, HyperVSwitch, ISOPath, OSDiskPath, DataDiskPaths and Messages. Status is Created, Skipped (the VM already exists), Invalid (a check failed, so nothing was created), Declined (-WhatIf, or the confirmation was declined), Failed (a step failed and the VM and its new files were removed) or RollbackFailed (a step failed and the clean-up didn't finish; see Messages).
     .LINK
-    https://github.com/onezeroone-dev/OZO-Linux-Lab-Create-VMs/blob/main/README.md
+    https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/README.md
     .LINK
     https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/
     .NOTES
     Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
-    Copyright (c) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
+    Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
 
 # Parameters
 [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact="Medium")]
 [OutputType([PSCustomObject])]
 Param (
-    [Parameter(Mandatory=$false,HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso"),
-    [Parameter(Mandatory=$false,HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso"),
-    [Parameter(Mandatory=$false,HelpMessage="Specifies the name of the Hyper-V switch to connect the VMs to.")][ValidateNotNullOrEmpty()][String]$HyperVSwitch = "OZO AD Lab NAT",
+    [Parameter(Mandatory=$true,ParameterSetName="AD",HelpMessage="Creates the Active Directory lab VMs.")][Switch]$AD,
+    [Parameter(Mandatory=$true,ParameterSetName="Linux",HelpMessage="Creates the Linux lab VMs.")][Switch]$Linux,
+    [Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows client ISO.")][ValidateNotNullOrEmpty()][String]$ClientISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Client.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows Server ISO.")][ValidateNotNullOrEmpty()][String]$ServerISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Server.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso"),
+    [Parameter(Mandatory=$false,HelpMessage="Specifies the name of the Hyper-V switch to connect the VMs to.")][ValidateNotNullOrEmpty()][String]$HyperVSwitch = "OZO Lab NAT",
     [Parameter(Mandatory=$false,HelpMessage="Specifies the folder for the VHDX files.")][ValidateNotNullOrEmpty()][String]$VHDXDir = (Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")
 )
 # Use strict mode to catch uninitialized variables and missing properties
@@ -83,49 +104,43 @@ Set-StrictMode -Version Latest
 # CLASSES
 # Main class
 Class Main {
+    # PROPERTIES: Hidden Booleans
+    Hidden [Boolean] $SwitchBound = $false
     # PROPERTIES: Hidden Int64s
     Hidden [Int64] $MinimumFreeBytes = 50GB
     # PROPERTIES: Hidden PSCustomObjects
     Hidden [PSCustomObject] $ozoLogger = $null
     # PROPERTIES: Hidden Strings
+    Hidden [String] $DefaultSwitchName = "OZO Lab NAT"
+    Hidden [String] $LegacySwitchName = "OZO AD Lab NAT"
     Hidden [String] $PrerequisitesURL = "https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/"
-    # PROPERTIES: OZOLinuxLabVM Lists
-    [System.Collections.Generic.List[OZOLinuxLabVM]] $ozoVMs = @()
+    # PROPERTIES: Strings
+    [String] $HyperVSwitch = $null
+    [String] $Lab = $null
+    # PROPERTIES: OZOLabVM Lists
+    [System.Collections.Generic.List[OZOLabVM]] $ozoVMs = @()
     # PROPERTIES: PSCustomObject Lists
     [System.Collections.Generic.List[PSCustomObject]] $Results = @()
     # PROPERTIES: String Lists
     [System.Collections.Generic.List[String]] $EnvironmentMessages = @()
     # METHODS: Constructor method
-    Main([String]$AlmaLinuxISOPath,[String]$DebianISOPath,[String]$HyperVSwitch,[String]$VHDXDir,[System.Management.Automation.PSCmdlet]$Cmdlet) {
+    Main([String]$Lab,[Hashtable]$ISOPaths,[String]$HyperVSwitch,[Boolean]$SwitchBound,[String]$VHDXDir,[System.Management.Automation.PSCmdlet]$Cmdlet) {
+        # Set properties
+        $this.Lab          = $Lab
+        $this.HyperVSwitch = $HyperVSwitch
+        $this.SwitchBound  = $SwitchBound
         # Create a logger object and log a process start message
         $this.ozoLogger = (New-OZOLogger)
-        $this.ozoLogger.Write("Process starting.","Information")
-        # Create the VM objects from the build sheet
-        $this.ozoVMs.Add([OZOLinuxLabVM]::new([PSCustomObject]@{
-            VMName               = "OZO Linux Lab AlmaLinux"
-            ProcessorCount       = 4
-            MemoryBytes          = 12GB
-            OSDiskBytes          = 80GB
-            DataDiskCount        = 4
-            DataDiskBytes        = 10GB
-            NestedVirtualization = $true
-            ISOPath              = $AlmaLinuxISOPath
-        },$HyperVSwitch,$VHDXDir,$this.ozoLogger))
-        $this.ozoVMs.Add([OZOLinuxLabVM]::new([PSCustomObject]@{
-            VMName               = "OZO Linux Lab Debian"
-            ProcessorCount       = 2
-            MemoryBytes          = 4GB
-            OSDiskBytes          = 40GB
-            DataDiskCount        = 2
-            DataDiskBytes        = 10GB
-            NestedVirtualization = $false
-            ISOPath              = $DebianISOPath
-        },$HyperVSwitch,$VHDXDir,$this.ozoLogger))
+        $this.ozoLogger.Write(("Process starting (" + $Lab + " lab)."),"Information")
+        # Create the VM objects from the lab's build sheet
+        ForEach ($Definition in [OZOLabVM]::GetDefinitions($Lab,$ISOPaths)) {
+            $this.ozoVMs.Add([OZOLabVM]::new($Definition,$Lab,$HyperVSwitch,$VHDXDir,$this.ozoLogger))
+        }
         # Determine if the environment validates
-        If ($this.ValidateEnvironment($HyperVSwitch,$VHDXDir) -eq $true) {
-            # Environment validates; iterate over the VMs to validate each one
+        If ($this.ValidateEnvironment($VHDXDir) -eq $true) {
+            # Environment validates; iterate over the VMs to set the resolved switch and validate each one
             ForEach ($ozoVM in $this.ozoVMs) {
-                # Call Validate to set the VM's Status
+                $ozoVM.HyperVSwitch = $this.HyperVSwitch
                 $null = $ozoVM.Validate()
             }
             # Call TestFreeSpace to warn if the new disks could leave too little free space
@@ -152,11 +167,15 @@ Class Main {
             $ozoVM.LogOutcome()
             $this.Results.Add($ozoVM.GetResult())
         }
+        # Determine if this is the AD lab and any VM was created; tell the operator the start order
+        If ($this.Lab -eq "AD" -And @($this.ozoVMs | Where-Object {$_.Status -eq "Created"}).Count -gt 0) {
+            $this.ozoLogger.Write("Next, start 'OZO AD Lab Windows AD Domain Controller' and wait until its setup finishes; then start 'OZO AD Lab Windows Client'.","Information")
+        }
         # Log a process complete message
         $this.ozoLogger.Write("Process complete.","Information")
     }
     # METHODS: ValidateEnvironment method
-    Hidden [Boolean] ValidateEnvironment([String]$HyperVSwitch,[String]$VHDXDir) {
+    Hidden [Boolean] ValidateEnvironment([String]$VHDXDir) {
         # Control variable
         [Boolean] $Return = $true
         # Try to get the Hyper-V feature
@@ -165,7 +184,7 @@ Class Main {
             # Success; determine if the feature is missing or not enabled
             If ($null -eq $Feature -Or [String]$Feature.State -ne "Enabled") {
                 # Feature is missing or not enabled; record an error
-                $this.AddEnvironmentError("The Hyper-V feature is not enabled. See " + $this.PrerequisitesURL)
+                $this.AddEnvironmentError("The Hyper-V feature is not enabled. Run ozo-lab-implement-prerequisites -Installation; see " + $this.PrerequisitesURL)
                 $Return = $false
             }
         } Catch {
@@ -173,14 +192,22 @@ Class Main {
             $this.AddEnvironmentError("Unable to check the Hyper-V feature (" + $_.Exception.Message + "). See " + $this.PrerequisitesURL)
             $Return = $false
         }
-        # Try to get the Hyper-V switches; filter with -eq, because Get-VMSwitch -Name treats the name as a wildcard pattern
+        # Try to get the Hyper-V switch names; Get-VMSwitch -Name treats the name as a wildcard pattern, so list them all and compare exactly
         Try {
-            $Switches = @(Get-VMSwitch -ErrorAction Stop | Where-Object {$_.Name -eq $HyperVSwitch})
-            # Success; determine if the switch is missing
-            If ($Switches.Count -eq 0) {
-                # Switch is missing; record an error
-                $this.AddEnvironmentError("The Hyper-V switch '" + $HyperVSwitch + "' was not found. See " + $this.PrerequisitesURL)
+            [String[]] $SwitchNames = @(Get-VMSwitch -ErrorAction Stop | ForEach-Object {[String]$_.Name})
+            # Success; resolve the switch to use
+            $Resolution = [Main]::ResolveSwitch($this.SwitchBound,$this.HyperVSwitch,$SwitchNames,$this.DefaultSwitchName,$this.LegacySwitchName)
+            # Determine if the switch can't be resolved
+            If ([String]::IsNullOrEmpty($Resolution.Error) -eq $false) {
+                # Switch can't be resolved; record an error
+                $this.AddEnvironmentError($Resolution.Error + " See " + $this.PrerequisitesURL)
                 $Return = $false
+            } Else {
+                # Switch resolved; use it and log a fallback note
+                $this.HyperVSwitch = $Resolution.Name
+                If ([String]::IsNullOrEmpty($Resolution.Note) -eq $false) {
+                    $this.ozoLogger.Write($Resolution.Note,"Information")
+                }
             }
         } Catch {
             # Failure; record an error (the Hyper-V PowerShell module may be missing)
@@ -195,6 +222,36 @@ Class Main {
         }
         # Return
         return $Return
+    }
+    # METHODS: ResolveSwitch static method
+    static [PSCustomObject] ResolveSwitch([Boolean]$Bound,[String]$Requested,[String[]]$SwitchNames,[String]$DefaultName,[String]$LegacyName) {
+        # Set up the resolution
+        $Resolution = [PSCustomObject]@{ Name = $Requested; Note = ""; Error = "" }
+        # Determine if a switch name was given; use it exactly, without the fallback
+        If ($Bound -eq $true) {
+            # Determine if the switch is missing
+            If ($SwitchNames -notcontains $Requested) {
+                $Resolution.Error = ("The Hyper-V switch '" + $Requested + "' was not found.")
+            }
+            return $Resolution
+        }
+        [Boolean] $HasDefault = ($SwitchNames -contains $DefaultName)
+        [Boolean] $HasLegacy = ($SwitchNames -contains $LegacyName)
+        # Determine which of the lab switches exist
+        If ($HasDefault -eq $true -And $HasLegacy -eq $true) {
+            # Both exist; only one can be the lab network, and only a person knows which
+            $Resolution.Error = ("Both the '" + $DefaultName + "' and '" + $LegacyName + "' switches exist. Choose one with -HyperVSwitch.")
+        } ElseIf ($HasDefault -eq $true) {
+            $Resolution.Name = $DefaultName
+        } ElseIf ($HasLegacy -eq $true) {
+            # Only the legacy switch exists; use it
+            $Resolution.Name = $LegacyName
+            $Resolution.Note = ("Using the existing switch '" + $LegacyName + "' from an earlier version of the lab.")
+        } Else {
+            # Neither exists
+            $Resolution.Error = ("The Hyper-V switch '" + $DefaultName + "' was not found. Run ozo-lab-implement-prerequisites -Installation to create it.")
+        }
+        return $Resolution
     }
     # METHODS: AddEnvironmentError method
     Hidden [Void] AddEnvironmentError([String]$Message) {
@@ -232,41 +289,55 @@ Class Main {
         }
     }
 }
-# OZOLinuxLabVM class
-Class OZOLinuxLabVM {
+# OZOLabVM class
+Class OZOLabVM {
     # PROPERTIES: Booleans
+    [Boolean] $MacAddressSpoofing   = $false
     [Boolean] $NestedVirtualization = $false
+    [Boolean] $NetworkGuards        = $true
+    [Boolean] $VirtualTPM           = $false
     # PROPERTIES: Int32s
-    [Int32] $DataDiskCount  = 0
-    [Int32] $ProcessorCount = 0
+    [Int32] $DataDiskCount       = 0
+    [Int32] $MemoryBufferPercent = 0
+    [Int32] $ProcessorCount      = 0
     # PROPERTIES: Int64s
-    [Int64] $DataDiskBytes = 0
-    [Int64] $MemoryBytes   = 0
-    [Int64] $OSDiskBytes   = 0
+    [Int64] $DataDiskBytes      = 0
+    [Int64] $MemoryBytes        = 0
+    [Int64] $MinimumMemoryBytes = 0
+    [Int64] $OSDiskBytes        = 0
     # PROPERTIES: Hidden PSCustomObjects
     Hidden [PSCustomObject] $ozoLogger = $null
     # PROPERTIES: Hidden String Lists
     Hidden [System.Collections.Generic.List[String]] $OwnedFiles = @()
     # PROPERTIES: Strings
-    [String] $HyperVSwitch = $null
-    [String] $ISOPath      = $null
-    [String] $OSDiskPath   = $null
-    [String] $Status       = "Pending"
-    [String] $VMName       = $null
+    [String] $HyperVSwitch       = $null
+    [String] $ISOPath            = $null
+    [String] $Lab                = $null
+    [String] $OSDiskPath         = $null
+    [String] $SecureBootTemplate = ""
+    [String] $Status             = "Pending"
+    [String] $VMName             = $null
     # PROPERTIES: String Lists
     [System.Collections.Generic.List[String]] $DataDiskPaths = @()
     [System.Collections.Generic.List[String]] $Messages      = @()
     # METHODS: Constructor method
-    OZOLinuxLabVM([PSCustomObject]$Definition,[String]$HyperVSwitch,[String]$VHDXDir,[PSCustomObject]$Logger) {
-        # Set properties
+    OZOLabVM([PSCustomObject]$Definition,[String]$Lab,[String]$HyperVSwitch,[String]$VHDXDir,[PSCustomObject]$Logger) {
+        # Set properties from the definition
         $this.VMName               = $Definition.VMName
         $this.ProcessorCount       = $Definition.ProcessorCount
         $this.MemoryBytes          = $Definition.MemoryBytes
+        $this.MinimumMemoryBytes   = $Definition.MinimumMemoryBytes
+        $this.MemoryBufferPercent  = $Definition.MemoryBufferPercent
         $this.OSDiskBytes          = $Definition.OSDiskBytes
         $this.DataDiskCount        = $Definition.DataDiskCount
         $this.DataDiskBytes        = $Definition.DataDiskBytes
         $this.NestedVirtualization = $Definition.NestedVirtualization
+        $this.MacAddressSpoofing   = $Definition.MacAddressSpoofing
+        $this.SecureBootTemplate   = $Definition.SecureBootTemplate
+        $this.VirtualTPM           = $Definition.VirtualTPM
+        $this.NetworkGuards        = $Definition.NetworkGuards
         $this.ISOPath              = $Definition.ISOPath
+        $this.Lab                  = $Lab
         $this.HyperVSwitch         = $HyperVSwitch
         $this.ozoLogger            = $Logger
         # Set the OS disk path; the OS disk is "<VMName>.vhdx" and the data disks are "<VMName> Data <N>.vhdx", so they can't collide
@@ -275,6 +346,22 @@ Class OZOLinuxLabVM {
         For ([Int32] $Disk = 1; $Disk -le $this.DataDiskCount; $Disk++) {
             $this.DataDiskPaths.Add((Join-Path -Path $VHDXDir -ChildPath ($this.VMName + " Data " + $Disk + ".vhdx")))
         }
+    }
+    # METHODS: GetDefinitions static method
+    static [PSCustomObject[]] GetDefinitions([String]$Lab,[Hashtable]$ISOPaths) {
+        # Determine the lab; each definition is one VM from that lab's build sheet
+        If ($Lab -eq "AD") {
+            # AD lab: dynamic memory with a 512 MB minimum, Secure Boot with the Windows template and a vTPM; the DC is the lab's DHCP server, so its adapter has no DHCP or router guard
+            return @(
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"] }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"] }
+            )
+        }
+        # Linux lab: static memory, because nested hypervisors and the ZFS ARC both work badly with dynamic memory; Secure Boot off, because the distributions don't sign the OpenZFS kernel modules
+        return @(
+            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"] }
+        )
     }
     # METHODS: FullSizeBytes method
     [Int64] FullSizeBytes() {
@@ -349,12 +436,18 @@ Class OZOLinuxLabVM {
             $Step = "create the VM and its OS disk"
             $this.ClaimFile($this.OSDiskPath)
             $null = New-VM -Name $this.VMName -Generation 2 -MemoryStartupBytes $this.MemoryBytes -SwitchName $this.HyperVSwitch -NewVHDPath $this.OSDiskPath -NewVHDSizeBytes $this.OSDiskBytes -ErrorAction Stop
-            # Set the processor count, the automatic start and stop actions and standard checkpoints; turn off automatic checkpoints, so the only checkpoint is the deliberate clean baseline
+            # Set the processor count and the automatic start and stop actions; turn checkpoints and automatic checkpoints off, because the labs are rebuilt rather than rolled back
             $Step = "configure the VM"
-            Set-VM -Name $this.VMName -ProcessorCount $this.ProcessorCount -AutomaticStartAction "Nothing" -AutomaticStopAction "ShutDown" -CheckpointType "Standard" -AutomaticCheckpointsEnabled $false -ErrorAction Stop
-            # Set static memory; nested hypervisors and the ZFS ARC both work badly with dynamic memory
+            Set-VM -Name $this.VMName -ProcessorCount $this.ProcessorCount -AutomaticStartAction "Nothing" -AutomaticStopAction "ShutDown" -CheckpointType "Disabled" -AutomaticCheckpointsEnabled $false -ErrorAction Stop
+            # Determine if the VM has dynamic memory
             $Step = "configure the memory"
-            Set-VMMemory -VMName $this.VMName -DynamicMemoryEnabled $false -StartupBytes $this.MemoryBytes -ErrorAction Stop
+            If ($this.MinimumMemoryBytes -gt 0) {
+                # Dynamic memory; the startup and maximum are the build-sheet memory
+                Set-VMMemory -VMName $this.VMName -DynamicMemoryEnabled $true -StartupBytes $this.MemoryBytes -MinimumBytes $this.MinimumMemoryBytes -MaximumBytes $this.MemoryBytes -Buffer $this.MemoryBufferPercent -ErrorAction Stop
+            } Else {
+                # Static memory
+                Set-VMMemory -VMName $this.VMName -DynamicMemoryEnabled $false -StartupBytes $this.MemoryBytes -ErrorAction Stop
+            }
             # Set nested virtualization, which is only allowed while the VM is off; turn processor compatibility off, because it hides the x86-64-v3 instructions that AlmaLinux 10 needs
             $Step = "configure the processor"
             Set-VMProcessor -VMName $this.VMName -ExposeVirtualizationExtensions $this.NestedVirtualization -CompatibilityForMigrationEnabled $false -ErrorAction Stop
@@ -369,15 +462,26 @@ Class OZOLinuxLabVM {
             # Add a DVD drive with the ISO
             $Step = "add the DVD drive"
             $DvdDrive = Add-VMDvdDrive -VMName $this.VMName -Path $this.ISOPath -Passthru -ErrorAction Stop
-            # Turn Secure Boot off, because the distributions don't sign the OpenZFS kernel modules, and make the DVD drive the first boot device
+            # Set Secure Boot and make the DVD drive the first boot device
             $Step = "configure the firmware"
-            Set-VMFirmware -VMName $this.VMName -EnableSecureBoot Off -FirstBootDevice $DvdDrive -ErrorAction Stop
-            # Determine if nested virtualization is on
-            If ($this.NestedVirtualization -eq $true) {
-                # Nested virtualization is on; turn on MAC address spoofing, so nested guests bridged to this VM's adapter can reach the network
-                $Step = "turn on MAC address spoofing"
-                Set-VMNetworkAdapter -VMName $this.VMName -MacAddressSpoofing On -ErrorAction Stop
+            If ([String]::IsNullOrEmpty($this.SecureBootTemplate) -eq $true) {
+                # No template; Secure Boot off
+                Set-VMFirmware -VMName $this.VMName -EnableSecureBoot Off -FirstBootDevice $DvdDrive -ErrorAction Stop
+            } Else {
+                # Template; Secure Boot on
+                Set-VMFirmware -VMName $this.VMName -EnableSecureBoot On -SecureBootTemplate $this.SecureBootTemplate -FirstBootDevice $DvdDrive -ErrorAction Stop
             }
+            # Determine if the VM has a virtual TPM
+            If ($this.VirtualTPM -eq $true) {
+                # Virtual TPM; the key protector must exist before the TPM is enabled. The local key protector ties the TPM to this host's guardian
+                $Step = "set the key protector"
+                Set-VMKeyProtector -VMName $this.VMName -NewLocalKeyProtector -ErrorAction Stop
+                $Step = "enable the virtual TPM"
+                Enable-VMTPM -VMName $this.VMName -ErrorAction Stop
+            }
+            # Set MAC address spoofing, so nested guests bridged to this VM's adapter can reach the network; set DHCP guard and router guard, so a lab VM can't answer as a DHCP server or router unless it is the DC
+            $Step = "configure the network adapter"
+            Set-VMNetworkAdapter -VMName $this.VMName -MacAddressSpoofing ([OZOLabVM]::OnOff($this.MacAddressSpoofing)) -DhcpGuard ([OZOLabVM]::OnOff($this.NetworkGuards)) -RouterGuard ([OZOLabVM]::OnOff($this.NetworkGuards)) -ErrorAction Stop
             # Turn on every integration service; they're read from the VM because their display names are localized
             $Step = "turn on the integration services"
             Get-VMIntegrationService -VMName $this.VMName -ErrorAction Stop | Enable-VMIntegrationService -ErrorAction Stop
@@ -389,6 +493,14 @@ Class OZOLinuxLabVM {
             $this.Messages.Add(("Failed to " + $Step + ": " + $_.Exception.Message))
             $this.RollBack()
         }
+    }
+    # METHODS: OnOff static method
+    static [String] OnOff([Boolean]$Value) {
+        # Return the Hyper-V On/Off value for a Boolean
+        If ($Value -eq $true) {
+            return "On"
+        }
+        return "Off"
     }
     # METHODS: ClaimFile method
     Hidden [Void] ClaimFile([String]$Path) {
@@ -462,12 +574,15 @@ Class OZOLinuxLabVM {
     [PSCustomObject] GetResult() {
         # Return a result object for the pipeline
         return [PSCustomObject]@{
-            PSTypeName           = "OZOLinuxLabVMResult"
+            PSTypeName           = "OZOLabVMResult"
             VMName               = $this.VMName
+            Lab                  = $this.Lab
             Status               = $this.Status
             ProcessorCount       = $this.ProcessorCount
             MemoryBytes          = $this.MemoryBytes
+            DynamicMemory        = ($this.MinimumMemoryBytes -gt 0)
             NestedVirtualization = $this.NestedVirtualization
+            SecureBoot           = ([String]::IsNullOrEmpty($this.SecureBootTemplate) -eq $false)
             HyperVSwitch         = $this.HyperVSwitch
             ISOPath              = $this.ISOPath
             OSDiskPath           = $this.OSDiskPath
@@ -480,6 +595,8 @@ Class OZOLinuxLabVM {
 # MAIN
 # Determine if the script was run rather than dot-sourced; the tests dot-source it to load the classes without creating anything
 If ($MyInvocation.InvocationName -ne ".") {
-    # Script was run; create the VMs and write one result object per VM to the pipeline
-    ([Main]::new($AlmaLinuxISOPath,$DebianISOPath,$HyperVSwitch,$VHDXDir,$PSCmdlet)).Results
+    # Collect the ISO paths for the chosen lab
+    [Hashtable] $ISOPaths = @{ Client = $ClientISOPath; Server = $ServerISOPath; AlmaLinux = $AlmaLinuxISOPath; Debian = $DebianISOPath }
+    # Create the VMs and write one result object per VM to the pipeline
+    ([Main]::new($PSCmdlet.ParameterSetName,$ISOPaths,$HyperVSwitch,$PSBoundParameters.ContainsKey("HyperVSwitch"),$VHDXDir,$PSCmdlet)).Results
 }

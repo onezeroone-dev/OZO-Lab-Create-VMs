@@ -93,3 +93,29 @@ supersedes the old one, and note that in the old entry.
 - **Alternatives:** a final version of the old script that warns and calls `ozo-lab-create-vms -AD`.
 - **Why:** Decided by the human. The old script keeps working as it is; only the old customization prerequisites script breaks at the OZO-AD-Lab rename, and that isn't this repo.
 - **Revisit if:** Gallery users report trouble moving to the new name.
+
+## D13: Both switches existing is an error (2026-12-05)
+
+- **Decision:** When `-HyperVSwitch` isn't given and both `OZO Lab NAT` and `OZO AD Lab NAT` exist, every VM is Invalid with "Choose one with -HyperVSwitch". Supersedes Contesta's case 3 ("expect new") and completes D11.
+- **Why:** Decided by the human. Both can only exist if someone made one by hand.
+
+## D14: No OZO module dependency and no interactive check (2026-12-05)
+
+- **Decision:** The merged script doesn't port the old AD script's OZO module dependency or its user-interactive check.
+- **Why:** Pshelly's phase 1 recommendation, confirmed by the human on 2026-12-05.
+
+## D15: VM sizes unchanged; DHCP and router guards on every VM but the DC (2026-12-05)
+
+- **Decision:** VM sizes stay as they were (DC 1 vCPU, dynamic 512 MB-2 GB; client 2 vCPU, up to 4 GB). Every VM gets DHCP guard and router guard On except the DC, where they're Off (PaulBlart L7).
+- **Why:** The human: the lab likely runs on desktop-grade hardware. L7 stops lab VMs posing as DHCP servers or routers.
+- **Open:** Linny to confirm the guards are safe on `OZO Linux Lab AlmaLinux` with nested KVM and MAC spoofing; bridged nested guests running DHCP or routing would be blocked.
+
+## D16: Version 2.0.0 (2026-12-05)
+
+- **Decision:** The first release of `ozo-lab-create-vms` is 2.0.0, superseding the earlier "start at 1.0.0" decision.
+- **Why:** Decided by the human: a major version signals to 1.x operators that they may need to start from the beginning.
+
+## D17: Version 1.0.0, superseding D16 (2026-12-05)
+
+- **Decision:** The first release of `ozo-lab-create-vms` is 1.0.0.
+- **Why:** The human's final version plan (global OVERVIEW.md, "Versions, final"): only the OZO-Lab release takes v2.0.0, as the signal for the whole lab; new software starts at 1.0.0 and updated software gets a minor bump.

@@ -41,7 +41,8 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): coordination, decisions with the human, handoff
-- Pshelly: PowerShell script, Pester suite, mutation testing
+- Pshelly: PowerShell script, Pester suite, mutation testing; merged AD and Linux script (2026-12-05)
+- PaulBlart: security review (L7 guards) (2026-12-05)
 - Commela: comments, comment-based help, README and CHANGELOG
 - Contesta: test audit and independent runs
 - Lawra: licensing, copyright and trademark review; merge licensing review (2026-12-05)

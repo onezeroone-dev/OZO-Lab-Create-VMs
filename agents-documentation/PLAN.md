@@ -24,8 +24,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 Goal: one Gallery script, `ozo-lab-create-vms`, with mutually exclusive `-AD` and `-Linux` switches, replacing both earlier scripts (D10-D12). Release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`.
 
 - [x] **M10: Seed and phase 1 reviews.** Repo seeded 2026-12-05; read-only reviews by Pshelly, Linny, Dinny, Commela, Lawra and Contesta, condensed in `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`. Baseline 102/102 (Contesta).
-- [ ] **M11: Human decisions** on the open questions in STATUS.md.
-- [ ] **M12: Merged script and suite** (Pshelly): rename, `-AD`/`-Linux` parameter sets, per-lab VM definitions, switch fallback, `OZOLabVMResult`, tests for both modes.
+- [x] **M11: Human decisions.** 2026-12-05 (D13-D16 and the global OVERVIEW.md).
+- [x] **M12: Merged script and suite** (Pshelly, 2026-12-05; 214/214 on 7.6.10 and 5.1, PSSA 0): rename, `-AD`/`-Linux` parameter sets, per-lab VM definitions, switch fallback, `OZOLabVMResult`, tests for both modes.
 - [ ] **M13: Docs and licensing** (Commela, Lawra).
 - [ ] **M14: Contesta audit**, then the human's real run.
-- [ ] **M15: Release 1.0.0** to the Gallery, per the OZO Lab release order.
+- [ ] **M15: Release 1.0.0** (D17) to the Gallery, per the OZO Lab release order.

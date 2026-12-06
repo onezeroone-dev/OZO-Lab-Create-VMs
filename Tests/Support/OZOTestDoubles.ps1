@@ -1,6 +1,6 @@
 <#
     .SYNOPSIS
-    Test doubles for the OZO-Linux-Lab-Create-VMs unit tests: command stubs, a fake logger, an in-memory fake Hyper-V and a copy of the script that can run unelevated.
+    Test doubles for the OZO-Lab-Create-VMs unit tests: command stubs, a fake logger, an in-memory fake Hyper-V and a copy of the script that can run unelevated.
     .DESCRIPTION
     Dot-source this script in a BeforeAll block, then call New-OZOScriptUnderTest once and Add-OZOTestMock in a BeforeEach block.
 
@@ -32,13 +32,15 @@ $script:OZOTestStubParameters = [Ordered]@{
     "Get-VM"                      = ''
     "New-VM"                      = '$Name, $Generation, $MemoryStartupBytes, $SwitchName, $NewVHDPath, $NewVHDSizeBytes'
     "Set-VM"                      = '$Name, $ProcessorCount, $AutomaticStartAction, $AutomaticStopAction, $CheckpointType, $AutomaticCheckpointsEnabled'
-    "Set-VMMemory"                = '$VMName, $DynamicMemoryEnabled, $StartupBytes'
+    "Set-VMMemory"                = '$VMName, $DynamicMemoryEnabled, $StartupBytes, $MinimumBytes, $MaximumBytes, $Buffer'
     "Set-VMProcessor"             = '$VMName, $ExposeVirtualizationExtensions, $CompatibilityForMigrationEnabled'
     "New-VHD"                     = '$Path, $SizeBytes, [Switch]$Dynamic'
     "Add-VMHardDiskDrive"         = '$VMName, $ControllerType, $Path'
     "Add-VMDvdDrive"              = '$VMName, $Path, [Switch]$Passthru'
-    "Set-VMFirmware"              = '$VMName, $EnableSecureBoot, $FirstBootDevice'
-    "Set-VMNetworkAdapter"        = '$VMName, $MacAddressSpoofing'
+    "Set-VMFirmware"              = '$VMName, $EnableSecureBoot, $SecureBootTemplate, $FirstBootDevice'
+    "Set-VMKeyProtector"          = '$VMName, [Switch]$NewLocalKeyProtector'
+    "Enable-VMTPM"                = '$VMName'
+    "Set-VMNetworkAdapter"        = '$VMName, $MacAddressSpoofing, $DhcpGuard, $RouterGuard'
     "Get-VMIntegrationService"    = '$VMName'
     "Enable-VMIntegrationService" = '[Parameter(ValueFromPipeline = $true)]$VMIntegrationService'
     "Remove-VM"                   = '$Name, [Switch]$Force'
@@ -64,7 +66,7 @@ ForEach ($CommandName in $script:OZOTestStubParameters.Keys) {
 Function New-OZOScriptUnderTest {
     <#
         .SYNOPSIS
-        Writes a copy of ozo-linux-lab-create-vms.ps1 without its #Requires lines under the Pester TestDrive and returns its path.
+        Writes a copy of ozo-lab-create-vms.ps1 without its #Requires lines under the Pester TestDrive and returns its path.
         .EXAMPLE
         $script:ScriptUnderTest = New-OZOScriptUnderTest
         Creates the copy and stores its path.
@@ -76,12 +78,12 @@ Function New-OZOScriptUnderTest {
     [OutputType([String])]
     Param ()
     # Read the script and remove only its #Requires lines
-    $SourcePath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-linux-lab-create-vms.ps1")).ProviderPath
+    $SourcePath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-create-vms.ps1")).ProviderPath
     $SourceText = (Get-Content -LiteralPath $SourcePath -Raw) -replace '(?m)^#Requires .*\r?$', ''
     # Write the copy, keeping the file name
     $Folder = Join-Path -Path $TestDrive -ChildPath "ScriptUnderTest"
     $null = New-Item -ItemType Directory -Path $Folder -Force
-    $Path = Join-Path -Path $Folder -ChildPath "ozo-linux-lab-create-vms.ps1"
+    $Path = Join-Path -Path $Folder -ChildPath "ozo-lab-create-vms.ps1"
     Set-Content -LiteralPath $Path -Value $SourceText -Encoding Ascii
     # Return the path
     return $Path
@@ -121,11 +123,13 @@ Function New-OZOTestLogger {
 Function New-OZOTestEnvironment {
     <#
         .SYNOPSIS
-        Creates a fresh folder under the Pester TestDrive with both ISOs and an empty VHDX folder, and returns the script parameters for it.
+        Creates a fresh folder under the Pester TestDrive with both ISOs of one lab and an empty VHDX folder, and returns the script parameters for it.
         .DESCRIPTION
-        Each test gets its own folder, because the TestDrive is shared by every test in a Describe block.
+        Each test gets its own folder, because the TestDrive is shared by every test in a Describe block. The parameters name the test switch explicitly; the switch-fallback tests remove HyperVSwitch to test the default.
+        .PARAMETER Mode
+        Specifies the lab: AD or Linux.
         .EXAMPLE
-        $Parameters = New-OZOTestEnvironment
+        $Parameters = New-OZOTestEnvironment -Mode Linux
         Creates the folder and returns a hashtable to splat onto the script.
     #>
 
@@ -133,21 +137,26 @@ Function New-OZOTestEnvironment {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes files under the Pester TestDrive only.')]
     [CmdletBinding()]
     [OutputType([Hashtable])]
-    Param ()
-    # Create the folders and the ISO files
+    Param (
+        [Parameter(Mandatory = $true)][ValidateSet("AD", "Linux")][String]$Mode
+    )
+    # Create the folders
     $Root = Join-Path -Path $TestDrive -ChildPath ([Guid]::NewGuid().Guid)
     $VHDXDir = Join-Path -Path $Root -ChildPath "Virtual Hard Disks"
     $null = New-Item -ItemType Directory -Path $VHDXDir -Force
-    $AlmaLinuxISOPath = Join-Path -Path $Root -ChildPath "AlmaLinux-10.3-x86_64-boot.iso"
-    $DebianISOPath = Join-Path -Path $Root -ChildPath "debian-13.8.0-amd64-netinst.iso"
-    $null = New-Item -ItemType File -Path $AlmaLinuxISOPath, $DebianISOPath -Force
-    # Return the script parameters
-    return @{
-        AlmaLinuxISOPath = $AlmaLinuxISOPath
-        DebianISOPath    = $DebianISOPath
-        HyperVSwitch     = "OZO [Unit] Test Switch"
-        VHDXDir          = $VHDXDir
+    $Parameters = @{ HyperVSwitch = "OZO [Unit] Test Switch"; VHDXDir = $VHDXDir }
+    $Parameters[$Mode] = $true
+    # Determine the lab, and create its ISO files
+    If ($Mode -eq "AD") {
+        $Parameters.ClientISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Client.iso"
+        $Parameters.ServerISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Server.iso"
+        $null = New-Item -ItemType File -Path $Parameters.ClientISOPath, $Parameters.ServerISOPath -Force
+    } Else {
+        $Parameters.AlmaLinuxISOPath = Join-Path -Path $Root -ChildPath "AlmaLinux-10.3-x86_64-boot.iso"
+        $Parameters.DebianISOPath = Join-Path -Path $Root -ChildPath "debian-13.8.0-amd64-netinst.iso"
+        $null = New-Item -ItemType File -Path $Parameters.AlmaLinuxISOPath, $Parameters.DebianISOPath -Force
     }
+    return $Parameters
 }
 
 # Add-OZOTestMock function
@@ -176,6 +185,7 @@ Function Add-OZOTestMock {
         Writable       = $true
         FreeBytes      = [Int64]500GB
         VMs            = [System.Collections.Generic.List[PSCustomObject]]::new()
+        CallLog        = [System.Collections.Generic.List[String]]::new()
         Logger         = (New-OZOTestLogger)
         TestDriveRoot  = ([System.IO.Path]::GetFullPath($TestDrive).TrimEnd("\") + "\")
     }
@@ -228,6 +238,8 @@ Function Add-OZOTestMock {
     Mock -CommandName Add-VMDvdDrive -MockWith { [PSCustomObject]@{ DvdDriveName = "DVD Drive"; DvdVMName = $VMName; DvdPath = $Path } }
     Mock -CommandName Set-VMFirmware -RemoveParameterType FirstBootDevice -MockWith { }
     Mock -CommandName Set-VMNetworkAdapter -MockWith { }
+    Mock -CommandName Set-VMKeyProtector -MockWith { $global:OZOTestState.CallLog.Add("Set-VMKeyProtector " + $VMName) }
+    Mock -CommandName Enable-VMTPM -MockWith { $global:OZOTestState.CallLog.Add("Enable-VMTPM " + $VMName) }
     Mock -CommandName Get-VMIntegrationService -MockWith {
         ForEach ($ServiceName in @("Guest Service Interface", "Heartbeat", "Key-Value Pair Exchange", "Shutdown", "Time Synchronization", "VSS")) {
             [PSCustomObject]@{ ServiceName = $ServiceName; ServiceVMName = $VMName; Enabled = $false }
@@ -289,7 +301,7 @@ Function Assert-OZOTestMockReach {
     )
     # Run the script with the feature disabled, a random switch name and a VHDX folder that doesn't exist, so even the real commands would stop it after the environment checks
     $global:OZOTestState.FeatureState = "Disabled"
-    $Parameters = New-OZOTestEnvironment
+    $Parameters = New-OZOTestEnvironment -Mode Linux
     $Parameters.HyperVSwitch = "OZO Canary " + [Guid]::NewGuid().Guid
     $Parameters.VHDXDir = Join-Path -Path $Parameters.VHDXDir -ChildPath ([Guid]::NewGuid().Guid)
     $null = & $Path @Parameters

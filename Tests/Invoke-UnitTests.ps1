@@ -1,6 +1,6 @@
 <#
     .SYNOPSIS
-    Runs the OZO-Linux-Lab-Create-VMs unit tests.
+    Runs the OZO-Lab-Create-VMs unit tests.
     .DESCRIPTION
     Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock Hyper-V, OZOFiles and OZOLogger, so they need no elevation and never create, change or start a VM; they must not be run in an elevated session. The opt-in tests in Tests\Live are not run. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
 
