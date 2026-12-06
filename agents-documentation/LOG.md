@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-05 (OZO Lab rework, phase 2 step 3a)
+
+- Agents: consultant, Pshelly, Linny, PaulBlart
+- Version 1.0.0 (D17). Linny answered: guards stay On for the AlmaLinux VM; integration services all on; Server hosts handled in the prerequisites script. PaulBlart closed L7. 214/214.
+
 ## 2026-12-05 (OZO Lab rework, phase 2 step 1)
 
 - Agents: consultant, Pshelly
