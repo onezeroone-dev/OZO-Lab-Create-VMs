@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-08 (D21 both labs, real runs)
+
+- Agents: consultant, Pshelly, Contesta
+- D21: no switch or both switches build both labs; Contesta green and sound (244/244) after Pshelly added exit-code tests. Real runs: `-AD`, then no switch created the missing AD VMs and skipped the Linux ones.
+
 ## 2026-12-07 (both labs in one run)
 
 - Agents: consultant, Pshelly
