@@ -6,8 +6,9 @@ Part of the OZO Lab rework (decisions and release order:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; cross-repo
 next steps: that folder's `STATUS.md`). This repo holds
 `ozo-lab-create-vms.ps1` **1.0.0** (D17). It replaces `OZO-AD-Lab-Create-VMs`
-(Gallery 1.1.0) and `OZO-Linux-Lab-Create-VMs`, with mutually exclusive
-`-AD` and `-Linux` switches.
+(Gallery 1.1.0) and `OZO-Linux-Lab-Create-VMs`, with `-AD` and `-Linux`
+switches; no switch (or both) creates both labs (D21, 2026-12-07, branch
+`all-labs`, not yet merged into `development`).
 
 Built on 2026-12-05 by Pshelly: per-lab definitions in
 `[OZOLabVM]::GetDefinitions()`; the `OZO Lab NAT` / `OZO AD Lab NAT`

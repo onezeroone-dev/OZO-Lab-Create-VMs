@@ -136,3 +136,10 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** The PSScriptInfo field is empty; `#Requires` alone declares OZOFiles and OZOLogger. A PSScriptInfo test pins both.
 - **Why:** Publish-Script leaves out modules listed in that field, so `Install-Script` wouldn't install them for operators. Both modules are in the PowerShell Gallery (`Find-Module`, 2026-12-05). Found by Pshelly; same fix in Implement-Prerequisites (its D18).
 - **Revisit if:** the script depends on a module that isn't in the PowerShell Gallery.
+
+## D21: No switch, or both switches, creates both labs; superseding D10's exclusivity (2026-12-07)
+
+- **Decision:** With neither `-AD` nor `-Linux`, or with both, the script creates all four VMs. `-AD` or `-Linux` alone behaves as before. Parameter sets: `All` (default, no switch, every ISO parameter), `Both` (`-AD -Linux`, every ISO parameter), `AD`, `Linux`. In a combined run each VM is validated on its own, so a lab with a missing ISO doesn't stop the other lab; host checks still stop everything. The closing message gives the AD start order (D19) when AD VMs were created, and a Linux next step when Linux VMs were. The script exits 1 if any VM is Invalid, Failed or RollbackFailed, else 0, in every mode. Supersedes the "mutually exclusive" part of D10; the merge itself stands.
+- **Why:** Decided by the human: the convenience of one run building everything. Exit codes follow the OZO convention (0 success, 1 any failure); the script had no exit code before.
+- **Side effect:** `-AD -DebianISOPath x` (a Linux ISO with one switch) now binds towards the `Both` set and fails as a missing mandatory `-Linux`; in an interactive session PowerShell prompts for it rather than erroring at once.
+- **Open:** the human to confirm the Linux closing-message wording, and that exit 1 also applies to single-lab runs (new behaviour, but unreleased).

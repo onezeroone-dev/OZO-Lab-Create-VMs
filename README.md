@@ -1,12 +1,12 @@
 # OZO Lab Create VMs
 
 ## Description
-This script creates the Hyper-V virtual machines (VMs) for one of the One Zero One (OZO) labs: the Active Directory lab with `-AD`, or the Linux lab with `-Linux`. Choose one; you can't use both at once.
+This script creates the Hyper-V virtual machines (VMs) for the One Zero One (OZO) labs. Run it without a switch to create both labs, all four VMs, in one run; use `-AD` for the Active Directory lab alone, or `-Linux` for the Linux lab alone. `-AD -Linux` together also creates both labs.
 
 - **The Active Directory lab** is a disposable Windows domain, `contoso.com`, for learning and testing: a domain controller and a Windows 11 client. The [OZO Lab series](https://onezeroone.dev/ozo-lab-part-i-introduction/) explains it step by step; this script is its "create the virtual machines" step.
 - **The Linux lab** is a disposable place to build, package and test Linux software, including ZFS backup tools, RPM and Debian packages, and kickstart installations: an AlmaLinux VM and a Debian VM.
 
-The script checks the host first, then creates each VM with its disks, its installation ISO and the settings below. It doesn't start the VMs or install an operating system. A VM that already exists is skipped. If a step fails part-way, the script removes that VM and deletes only the virtual hard disk (VHDX) files that it created in that run.
+The script checks the host first, then creates each VM with its disks, its installation ISO and the settings below. It doesn't start the VMs or install an operating system. A VM that already exists is skipped. When it creates both labs, a problem with one VM (for example, a missing ISO) doesn't stop the others. If a step fails part-way, the script removes that VM and deletes only the virtual hard disk (VHDX) files that it created in that run.
 
 This script replaces `ozo-ad-lab-create-vms` and `ozo-linux-lab-create-vms`. If you used either of them, see [Upgrading from the earlier scripts](#upgrading-from-the-earlier-scripts).
 
@@ -75,8 +75,8 @@ The script logs a warning if creating the VMs could leave less than 50 GB free o
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
 - The [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.1.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.1.0 or later.
 - The installation ISOs:
-  - for `-AD`, the two custom ISOs, `OZO-AD-Lab-Server.iso` and `OZO-AD-Lab-Client.iso`;
-  - for `-Linux`, the AlmaLinux 10 boot ISO for x86_64, from [the AlmaLinux download page](https://almalinux.org/get-almalinux/), and the Debian 13 netinst ISO for amd64, from [the Debian network install page](https://www.debian.org/distrib/netinst).
+  - for the Active Directory lab, the two custom ISOs, `OZO-AD-Lab-Server.iso` and `OZO-AD-Lab-Client.iso`;
+  - for the Linux lab, the AlmaLinux 10 boot ISO for x86_64, from [the AlmaLinux download page](https://almalinux.org/get-almalinux/), and the Debian 13 netinst ISO for amd64, from [the Debian network install page](https://www.debian.org/distrib/netinst).
 
 The default ISO paths are in your *Downloads* folder: `OZO-AD-Lab-Server.iso` and `OZO-AD-Lab-Client.iso`, or the vendor file names `AlmaLinux-10.3-x86_64-boot.iso` and `debian-13.8.0-amd64-netinst.iso`. If your files have other names or are somewhere else, pass their paths with the ISO parameters.
 
@@ -91,6 +91,36 @@ Install-Script -Name ozo-lab-create-vms
 ```
 
 ## Syntax
+### Both labs (the default)
+```powershell
+ozo-lab-create-vms
+    [-ClientISOPath <String>]
+    [-ServerISOPath <String>]
+    [-AlmaLinuxISOPath <String>]
+    [-DebianISOPath <String>]
+    [-HyperVSwitch <String>]
+    [-VHDXDir <String>]
+    [-WhatIf]
+    [-Confirm]
+    [<CommonParameters>]
+```
+
+### Both labs, named
+```powershell
+ozo-lab-create-vms
+    -AD
+    -Linux
+    [-ClientISOPath <String>]
+    [-ServerISOPath <String>]
+    [-AlmaLinuxISOPath <String>]
+    [-DebianISOPath <String>]
+    [-HyperVSwitch <String>]
+    [-VHDXDir <String>]
+    [-WhatIf]
+    [-Confirm]
+    [<CommonParameters>]
+```
+
 ### AD
 ```powershell
 ozo-lab-create-vms
@@ -117,13 +147,13 @@ ozo-lab-create-vms
     [<CommonParameters>]
 ```
 
-Neither lab is the default: you must give `-AD` or `-Linux`.
+With neither `-AD` nor `-Linux`, or with both, the script creates both labs. With one of them, it creates only that lab, and accepts only that lab's ISO parameters.
 
 ## Parameters
 |Parameter|Lab|Description|Default|
 |---------|---|-----------|-------|
-|`AD`|AD|Creates the Active Directory lab VMs.|None|
-|`Linux`|Linux|Creates the Linux lab VMs.|None|
+|`AD`|AD|Creates the Active Directory lab VMs. Without `-Linux`, only these.|Off (with `-Linux` also off, both labs are created)|
+|`Linux`|Linux|Creates the Linux lab VMs. Without `-AD`, only these.|Off (with `-AD` also off, both labs are created)|
 |`ClientISOPath`|AD|Specifies the path to the custom Windows client ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Client.iso`|
 |`ServerISOPath`|AD|Specifies the path to the custom Windows Server ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Server.iso`|
 |`AlmaLinuxISOPath`|Linux|Specifies the path to the AlmaLinux 10 installation ISO.|`$Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso`|
@@ -136,50 +166,60 @@ Neither lab is the default: you must give `-AD` or `-Linux`.
 When you don't give `-HyperVSwitch`, the script uses `OZO Lab NAT`. A host that only has the older `OZO AD Lab NAT` switch keeps using it. If both exist, the script stops and asks you to choose one with `-HyperVSwitch`.
 
 ## Examples
-### Example 1: Create the Active Directory lab VMs
+### Example 1: Create both labs
+```powershell
+ozo-lab-create-vms
+```
+
+With all four ISOs in your *Downloads* folder, this command creates the two Active Directory lab VMs and the two Linux lab VMs. If one ISO is missing, the other VMs are still created; the VM without its ISO is reported as `Invalid`, and the script exits with `1`.
+
+### Example 2: Create the Active Directory lab VMs
 ```powershell
 ozo-lab-create-vms -AD
 ```
 
 With the two custom ISOs in your *Downloads* folder, this command creates the domain controller and client VMs on the lab switch, with their disks in the default Hyper-V folder.
 
-### Example 2: Create the Linux lab VMs
+### Example 3: Create the Linux lab VMs
 ```powershell
 ozo-lab-create-vms -Linux
 ```
 
 With both vendor ISOs in your *Downloads* folder under their vendor file names, this command creates the AlmaLinux and Debian VMs.
 
-### Example 3: Use ISOs from another folder
+### Example 4: Use ISOs from another folder
 ```powershell
 ozo-lab-create-vms -Linux -AlmaLinuxISOPath "D:\ISO\AlmaLinux-10.3-x86_64-boot.iso" -DebianISOPath "D:\ISO\debian-13.8.0-amd64-netinst.iso"
 ```
 
 This command creates the Linux lab VMs from ISOs in `D:\ISO`.
 
-### Example 4: Check the host without creating anything
+### Example 5: Check the host without creating anything
 ```powershell
 ozo-lab-create-vms -AD -WhatIf
 ```
 
 This command runs every check and shows which VMs would be created. Each VM that passed its checks is reported with the status `Declined`.
 
-### Example 5: Show the status of each VM
+### Example 6: Show the status of each VM
 ```powershell
 ozo-lab-create-vms -AD | Format-Table -Property VMName, Status
 ```
 
 This command creates the Active Directory lab VMs and shows a table of each VM's name and status.
 
-## Starting the Active Directory lab VMs
-The script doesn't start the VMs. Start the domain controller first, or start both together: the client waits up to 45 minutes for the domain controller to answer, then joins the domain. The first time each VM starts from its ISO, Windows Setup shows "Press any key to boot from CD or DVD"; press a key in the VM's console window within a few seconds, or the VM won't start the installation. After that, each VM installs Windows from its custom ISO without anyone at the keyboard. The [OZO Lab README](https://github.com/onezeroone-dev/OZO-Lab) describes what each build does and what to expect, and [OZO Lab Part III: Install the VMs](https://onezeroone.dev/ozo-lab-part-iii-install-the-vms/) walks through it.
+## Starting the VMs
+The script doesn't start the VMs. When it has created VMs, it ends with a message saying what to do next: the start order below for the Active Directory lab, and for the Linux lab, to start both VMs in either order and install each one from its ISO at the VM's console.
+
+### Active Directory lab
+Start the domain controller first, or start both together: the client waits up to 45 minutes for the domain controller to answer, then joins the domain. The first time each VM starts from its ISO, Windows Setup shows "Press any key to boot from CD or DVD"; press a key in the VM's console window within a few seconds, or the VM won't start the installation. After that, each VM installs Windows from its custom ISO without anyone at the keyboard. The [OZO Lab README](https://github.com/onezeroone-dev/OZO-Lab) describes what each build does and what to expect, and [OZO Lab Part III: Install the VMs](https://onezeroone.dev/ozo-lab-part-iii-install-the-vms/) walks through it.
 
 The custom ISOs erase the VM's first disk without asking. Boot them only in these VMs, never on a physical computer.
 
 The custom ISOs contain Microsoft's evaluation software, and their answer files accept Microsoft's licence terms for you, so Windows Setup doesn't show them. By installing the VMs, you accept those terms. The [OZO Lab README](https://github.com/onezeroone-dev/OZO-Lab#license) says what they cover and how to read them.
 
 ## Outputs
-The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeline for each VM, in build-sheet order: the domain controller then the client, or AlmaLinux then Debian.
+The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeline for each VM, in build-sheet order: the domain controller then the client, then AlmaLinux then Debian.
 
 |Property|Description|
 |--------|-----------|
@@ -206,7 +246,7 @@ The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeli
 |`Failed`|A step failed part-way. The script removed the VM and deleted the VHDX files it had created in this run.|
 |`RollbackFailed`|A step failed and the clean-up didn't finish. The VM, or some of its VHDX files, may be left; `Messages` lists what to remove by hand.|
 
-The script also writes its progress, warnings and errors through OZOLogger.
+The script also writes its progress, warnings and errors through OZOLogger. It exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures).
 
 ## Notes
 - Run the script in an Administrator PowerShell session. It declares `#Requires -RunAsAdministrator`, so it won't start in a session that isn't elevated.
