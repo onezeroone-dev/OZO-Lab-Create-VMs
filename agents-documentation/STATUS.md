@@ -37,11 +37,13 @@ None.
    "Starting the VMs" > "Linux lab", known limitations, licence wording);
    Pshelly's D21 amendment (the Linux closing message names only the Linux
    VMs created in the run; 8 tests); 252/252 on 7 and 5.1, PSSA 0.
-   **Contesta's official rerun and audit of the 8 new tests was running at
-   handoff:** if her verdict isn't in KNOWLEDGE.md or LOG.md, rerun her
-   (`pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
-   equivalent; mutate the message logic). Optional nit: move the four
-   `-Linux` cases from "Both labs in one run" to "Single lab unchanged".
+   Contesta's gaps then filled by Pshelly (helper `Invoke-LinuxNextStepCase`,
+   Failed/RollbackFailed partner cases): **Contesta 2026-12-08: green and
+   sound, 256/256 on 7 and 5.1, PSSA 0.** Optional (Pshelly, minor): the
+   helper (`Tests\Unit\Create.Tests.ps1:39`) picks next-step lines by
+   wording, so a stray cue in other words or at another level passes;
+   assert the whole log slice between the last `<VMName>: <Status>.` line
+   and "Process complete." instead.
 3. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 4. **At release** (after OZO-Lab v2.0.0): CHANGELOG dates, `merge-release`.

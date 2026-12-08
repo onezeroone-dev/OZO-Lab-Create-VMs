@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-08 (gaps filled; green and sound)
+
+- Agents: consultant, Pshelly, Contesta
+- Contesta's audit of the D21-amendment tests: M3b/M3c/M5b survived. Pshelly added `Invoke-LinuxNextStepCase` and Failed/RollbackFailed partner cases (256/256). Contesta's rerun: green and sound; M3b, M3c, M5b-M5e, M17, M18 killed; M3d (cue in other words) survives (optional fix in STATUS).
+
 ## 2026-12-08 (D21 confirmed and amended, docs pass)
 
 - Agents: consultant, Commela, Pshelly, Contesta

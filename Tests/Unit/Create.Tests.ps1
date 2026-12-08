@@ -12,6 +12,37 @@ BeforeAll {
         Param ([Object[]]$Results, [String]$VMName)
         $Results | Where-Object { $_.VMName -eq $VMName }
     }
+    # Invoke-LinuxNextStepCase function; runs one Linux next-step case (existing VMs skipped, Debian optionally failing) and checks every next-step message
+    Function Invoke-LinuxNextStepCase {
+        Param ([String]$Mode, [String[]]$Existing, [String]$Failure, [String[]]$Expected)
+        $Parameters = New-OZOTestEnvironment -Mode $Mode
+        ForEach ($ExistingVM in $Existing) {
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $ExistingVM })
+        }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        # Prove the case set up what it claims: the existing VMs were skipped, Debian failed if asked, and the rest of the Linux lab was created
+        $FailedCount = 0
+        If ($Failure -ne "None") {
+            $FailedCount = 1
+            (Get-Result -Results $Results -VMName "OZO Linux Lab Debian").Status | Should -Be $Failure
+            $LASTEXITCODE | Should -Be 1
+        } Else {
+            $LASTEXITCODE | Should -Be 0
+        }
+        @($Results | Where-Object { $_.Lab -eq "Linux" -and $_.Status -eq "Skipped" }).Count | Should -Be $Existing.Count
+        @($Results | Where-Object { $_.Lab -eq "Linux" -and $_.Status -eq "Created" }).Count | Should -Be (2 - $Existing.Count - $FailedCount)
+        # Every next-step message of any lab or wording, compared whole and in order: only the AD cue (when the AD lab was built) and the expected Linux text
+        [String[]] $AllExpected = @()
+        If ($Mode -eq "All") {
+            $AllExpected += "Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller)."
+        }
+        $AllExpected += $Expected
+        [String[]] $NextSteps = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -like "Next, start*" -or $_ -like "*install*from its ISO*" })
+        $NextSteps.Count | Should -Be $AllExpected.Count
+        If ($AllExpected.Count -gt 0) {
+            $NextSteps | Should -Be $AllExpected
+        }
+    }
 }
 
 AfterAll {
@@ -595,30 +626,21 @@ Describe "Both labs in one run" {
         $Information | Should -Not -Match ([Regex]::Escape("Next, start 'OZO Linux Lab"))
     }
     It "-<Mode>: names only the Linux VMs created in this run in the Linux next step, when <Case>" -ForEach @(
-        @{ Mode = "All"; Case = "both are created"; Existing = @(); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
-        @{ Mode = "All"; Case = "only AlmaLinux is created"; Existing = @("OZO Linux Lab Debian"); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
-        @{ Mode = "All"; Case = "only Debian is created"; Existing = @("OZO Linux Lab AlmaLinux"); Expected = @("Next, start 'OZO Linux Lab Debian' and install it from its ISO at the VM's console.") }
-        @{ Mode = "All"; Case = "neither is created"; Existing = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Expected = @() }
-        @{ Mode = "Linux"; Case = "both are created"; Existing = @(); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
-        @{ Mode = "Linux"; Case = "only AlmaLinux is created"; Existing = @("OZO Linux Lab Debian"); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
-        @{ Mode = "Linux"; Case = "only Debian is created"; Existing = @("OZO Linux Lab AlmaLinux"); Expected = @("Next, start 'OZO Linux Lab Debian' and install it from its ISO at the VM's console.") }
-        @{ Mode = "Linux"; Case = "neither is created"; Existing = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Expected = @() }
+        @{ Mode = "All"; Case = "both are created"; Existing = @(); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "only AlmaLinux is created"; Existing = @("OZO Linux Lab Debian"); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "only Debian is created"; Existing = @("OZO Linux Lab AlmaLinux"); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab Debian' and install it from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "neither is created"; Existing = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Failure = "None"; Expected = @() }
+        @{ Mode = "All"; Case = "Debian is Failed"; Existing = @(); Failure = "Failed"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "Debian is RollbackFailed"; Existing = @(); Failure = "RollbackFailed"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
     ) {
-        $Parameters = New-OZOTestEnvironment -Mode $Mode
-        ForEach ($Name in $Existing) {
-            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Name })
+        # Make Set-VM (and for RollbackFailed, Remove-VM) fail for Debian, so it isn't Created
+        If ($Failure -ne "None") {
+            Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
         }
-        $Results = @(& $script:ScriptUnderTest @Parameters)
-        $LASTEXITCODE | Should -Be 0
-        # Prove the case set up what it claims: the existing VMs were skipped and the rest of the Linux lab was created
-        @($Results | Where-Object { $_.Lab -eq "Linux" -and $_.Status -eq "Skipped" }).Count | Should -Be $Existing.Count
-        @($Results | Where-Object { $_.Lab -eq "Linux" -and $_.Status -eq "Created" }).Count | Should -Be (2 - $Existing.Count)
-        # Every Linux next-step message, compared whole: exactly the expected text, once, or none at all
-        [String[]] $NextSteps = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -like "Next, start 'OZO Linux Lab*" })
-        $NextSteps.Count | Should -Be $Expected.Count
-        If ($Expected.Count -gt 0) {
-            $NextSteps | Should -Be $Expected
+        If ($Failure -eq "RollbackFailed") {
+            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
         }
+        Invoke-LinuxNextStepCase -Mode $Mode -Existing $Existing -Failure $Failure -Expected $Expected
     }
     It "marks all four VMs Invalid and exits with 1 when a host check fails" {
         $Parameters = New-OZOTestEnvironment -Mode All
@@ -676,6 +698,23 @@ Describe "Single lab unchanged" {
         $Messages = (Get-OZOTestLogMessage) -join " "
         $Messages | Should -Match ([Regex]::Escape("Process starting (" + $Mode + " lab)."))
         $Messages | Should -Not -Match ([Regex]::Escape($Other))
+    }
+    It "-<Mode>: names only the Linux VMs created in this run in the Linux next step, when <Case>" -ForEach @(
+        @{ Mode = "Linux"; Case = "both are created"; Existing = @(); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "only AlmaLinux is created"; Existing = @("OZO Linux Lab Debian"); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "only Debian is created"; Existing = @("OZO Linux Lab AlmaLinux"); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab Debian' and install it from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "neither is created"; Existing = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Failure = "None"; Expected = @() }
+        @{ Mode = "Linux"; Case = "Debian is Failed"; Existing = @(); Failure = "Failed"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "Debian is RollbackFailed"; Existing = @(); Failure = "RollbackFailed"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+    ) {
+        # Make Set-VM (and for RollbackFailed, Remove-VM) fail for Debian, so it isn't Created
+        If ($Failure -ne "None") {
+            Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
+        }
+        If ($Failure -eq "RollbackFailed") {
+            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
+        }
+        Invoke-LinuxNextStepCase -Mode $Mode -Existing $Existing -Failure $Failure -Expected $Expected
     }
     It "-<_> exits with 1 when one of its ISOs is missing" -ForEach @("AD", "Linux") {
         $Parameters = New-OZOTestEnvironment -Mode $_
