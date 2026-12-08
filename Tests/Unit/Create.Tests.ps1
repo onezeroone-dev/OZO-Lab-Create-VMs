@@ -518,6 +518,30 @@ Describe "Lab-specific behaviour" {
 Describe "Both labs in one run" {
     BeforeEach {
         Add-OZOTestMock
+        # Reset the exit code, so each test sees only its own run's exit code
+        $global:LASTEXITCODE = -1
+    }
+    It "exits with 1 when <Case>, and still creates the other lab" -ForEach @(
+        @{ Case = "Set-VM fails for one VM (Failed)"; Target = "OZO Linux Lab Debian"; RemoveFails = $false; Status = "Failed" }
+        @{ Case = "Set-VM and Remove-VM fail for one VM (RollbackFailed)"; Target = "OZO Linux Lab Debian"; RemoveFails = $true; Status = "RollbackFailed" }
+        @{ Case = "Set-VM fails for the domain controller (Failed)"; Target = "OZO AD Lab Windows AD Domain Controller"; RemoveFails = $false; Status = "Failed" }
+    ) {
+        $Parameters = New-OZOTestEnvironment -Mode All
+        Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
+        If ($RemoveFails) {
+            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $Name -eq $Target }
+        }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        ($Results | Where-Object { $_.VMName -eq $Target }).Status | Should -Be $Status
+        @($Results | Where-Object { $_.VMName -ne $Target }).Status | Should -Be @("Created", "Created", "Created")
+    }
+    It "exits with 0 when a VM is Skipped and the others are Created" {
+        $Parameters = New-OZOTestEnvironment -Mode All
+        (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO Linux Lab AlmaLinux" })
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Created", "Skipped", "Created")
+        $LASTEXITCODE | Should -Be 0
     }
     It "creates all four VMs, AD lab first, with <Case>" -ForEach @(
         @{ Case = "neither -AD nor -Linux"; Mode = "All" }
@@ -590,6 +614,29 @@ Describe "Both labs in one run" {
 Describe "Single lab unchanged" {
     BeforeEach {
         Add-OZOTestMock
+        # Reset the exit code, so each test sees only its own run's exit code
+        $global:LASTEXITCODE = -1
+    }
+    It "-<Mode> exits with 1 when <Status>" -ForEach @(
+        @{ Mode = "AD"; Target = "OZO AD Lab Windows Client"; RemoveFails = $false; Status = "Failed" }
+        @{ Mode = "Linux"; Target = "OZO Linux Lab AlmaLinux"; RemoveFails = $true; Status = "RollbackFailed" }
+    ) {
+        $Parameters = New-OZOTestEnvironment -Mode $Mode
+        Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
+        If ($RemoveFails) {
+            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $Name -eq $Target }
+        }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        ($Results | Where-Object { $_.VMName -eq $Target }).Status | Should -Be $Status
+        $LASTEXITCODE | Should -Be 1
+    }
+    It "-<_> exits with 0 when one VM is Skipped" -ForEach @("AD", "Linux") {
+        $Parameters = New-OZOTestEnvironment -Mode $_
+        $Existing = @{ AD = "OZO AD Lab Windows Client"; Linux = "OZO Linux Lab Debian" }[$_]
+        (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Existing })
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        ($Results | Where-Object { $_.VMName -eq $Existing }).Status | Should -Be "Skipped"
+        $LASTEXITCODE | Should -Be 0
     }
     It "-<Mode> creates only that lab's two VMs, gives only its cue and exits with 0" -ForEach @(
         @{ Mode = "AD"; VMs = @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client"); Other = "Next, start 'OZO Linux Lab" }

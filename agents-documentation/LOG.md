@@ -7,6 +7,7 @@ Newest first. Use 3–6 lines per session.
 - Agents: consultant, Pshelly
 - On branch `all-labs` (worktree; not pushed): no switch or `-AD -Linux` creates both labs (D21); new `All` and `Both` parameter sets; per-lab closing messages; exit 1 on any failed VM. `.gitattributes` added (CRLF).
 - 236/236 on 7 and 5.1, exit 0; PSSA 0. The new tests fail on the old code (26 failures). Found the old NonInteractive test hollow on 5.1 (null ExitCode).
+- Contesta: green and sound. Follow-up (Pshelly, on `development`): exit-code tests for Failed, RollbackFailed and Skipped, proven by mutants; LASTEXITCODE reset per test. 244/244 on 7 and 5.1.
 ## 2026-12-05 (OZO Lab rework, phase 2 step 4: Contesta's audit)
 
 - Agents: consultant, Contesta, Pshelly, Commela
