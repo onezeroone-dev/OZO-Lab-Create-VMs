@@ -1,7 +1,7 @@
 # OZO Lab Create VMs
 
 ## Description
-This script creates the Hyper-V virtual machines (VMs) for the One Zero One (OZO) labs. Run it without a switch to create both labs, all four VMs, in one run; use `-AD` for the Active Directory lab alone, or `-Linux` for the Linux lab alone. `-AD -Linux` together also creates both labs.
+This script creates the Hyper-V virtual machines (VMs) for the One Zero One (OZO) labs. Run it without a switch to create both labs (all four VMs) in one run; use `-AD` for the Active Directory lab alone, or `-Linux` for the Linux lab alone. `-AD -Linux` together also creates both labs.
 
 - **The Active Directory lab** is a disposable Windows domain, `contoso.com`, for learning and testing: a domain controller and a Windows 11 client. The [OZO Lab series](https://onezeroone.dev/ozo-lab-part-i-introduction/) explains it step by step; this script is its "create the virtual machines" step.
 - **The Linux lab** is a disposable place to build, package and test Linux software, including ZFS backup tools, RPM and Debian packages, and kickstart installations: an AlmaLinux VM and a Debian VM.
@@ -91,7 +91,7 @@ Install-Script -Name ozo-lab-create-vms
 ```
 
 ## Syntax
-### Both labs (the default)
+### All (Default)
 ```powershell
 ozo-lab-create-vms
     [-ClientISOPath <String>]
@@ -105,7 +105,7 @@ ozo-lab-create-vms
     [<CommonParameters>]
 ```
 
-### Both labs, named
+### Both
 ```powershell
 ozo-lab-create-vms
     -AD
@@ -147,7 +147,7 @@ ozo-lab-create-vms
     [<CommonParameters>]
 ```
 
-With neither `-AD` nor `-Linux`, or with both, the script creates both labs. With one of them, it creates only that lab, and accepts only that lab's ISO parameters.
+The headings are the parameter set names that `Get-Help` shows. With neither `-AD` nor `-Linux` (the All set), or with both (the Both set), the script creates both labs. With one of them, it creates only that lab, and accepts only that lab's ISO parameters.
 
 ## Parameters
 |Parameter|Lab|Description|Default|
@@ -171,7 +171,7 @@ When you don't give `-HyperVSwitch`, the script uses `OZO Lab NAT`. A host that 
 ozo-lab-create-vms
 ```
 
-With all four ISOs in your *Downloads* folder, this command creates the two Active Directory lab VMs and the two Linux lab VMs. If one ISO is missing, the other VMs are still created; the VM without its ISO is reported as `Invalid`, and the script exits with `1`.
+With all four ISOs in your *Downloads* folder, this command creates both labs: the two Active Directory lab VMs and the two Linux lab VMs. If one ISO is missing, the other VMs are still created; the VM without its ISO is reported as `Invalid`, and the script exits with `1`.
 
 ### Example 2: Create the Active Directory lab VMs
 ```powershell
@@ -209,7 +209,7 @@ ozo-lab-create-vms -AD | Format-Table -Property VMName, Status
 This command creates the Active Directory lab VMs and shows a table of each VM's name and status.
 
 ## Starting the VMs
-The script doesn't start the VMs. When it has created VMs, it ends with a message saying what to do next: the start order below for the Active Directory lab, and for the Linux lab, to start both VMs in either order and install each one from its ISO at the VM's console.
+The script doesn't start the VMs. For each lab whose VMs it created, it ends with a message saying what to do next, as described below.
 
 ### Active Directory lab
 Start the domain controller first, or start both together: the client waits up to 45 minutes for the domain controller to answer, then joins the domain. The first time each VM starts from its ISO, Windows Setup shows "Press any key to boot from CD or DVD"; press a key in the VM's console window within a few seconds, or the VM won't start the installation. After that, each VM installs Windows from its custom ISO without anyone at the keyboard. The [OZO Lab README](https://github.com/onezeroone-dev/OZO-Lab) describes what each build does and what to expect, and [OZO Lab Part III: Install the VMs](https://onezeroone.dev/ozo-lab-part-iii-install-the-vms/) walks through it.
@@ -217,6 +217,9 @@ Start the domain controller first, or start both together: the client waits up t
 The custom ISOs erase the VM's first disk without asking. Boot them only in these VMs, never on a physical computer.
 
 The custom ISOs contain Microsoft's evaluation software, and their answer files accept Microsoft's licence terms for you, so Windows Setup doesn't show them. By installing the VMs, you accept those terms. The [OZO Lab README](https://github.com/onezeroone-dev/OZO-Lab#license) says what they cover and how to read them.
+
+### Linux lab
+Start `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian` in either order, and install each one from its ISO at the VM's console. The closing message names only the Linux VMs created in that run, so a VM that already existed isn't listed. The AlmaLinux boot ISO installs over the network, so that VM needs the lab switch's internet access during installation (see [Prerequisites](#prerequisites)).
 
 ## Outputs
 The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeline for each VM, in build-sheet order: the domain controller then the client, then AlmaLinux then Debian.
@@ -246,7 +249,7 @@ The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeli
 |`Failed`|A step failed part-way. The script removed the VM and deleted the VHDX files it had created in this run.|
 |`RollbackFailed`|A step failed and the clean-up didn't finish. The VM, or some of its VHDX files, may be left; `Messages` lists what to remove by hand.|
 
-The script also writes its progress, warnings and errors through OZOLogger. It exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures).
+The script also writes its progress, warnings and errors through OZOLogger. Whichever labs it creates, it exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures).
 
 ## Notes
 - Run the script in an Administrator PowerShell session. It declares `#Requires -RunAsAdministrator`, so it won't start in a session that isn't elevated.
@@ -255,7 +258,7 @@ The script also writes its progress, warnings and errors through OZOLogger. It e
 - With `-Confirm`, the script asks once for each VM that passed its checks.
 
 ### Known limitations
-- Neither lab's VMs have been created with this script on a real host yet, and the live tests haven't been run. The unit tests replace Hyper-V with test doubles and check every setting above; only the live tests and a real run read back what Hyper-V actually creates.
+- The Active Directory lab's VMs have been created with this script on a real host and installed, but the Linux lab's VMs haven't yet, and the live tests haven't been run. The unit tests replace Hyper-V with test doubles and check every setting above; only the live tests and a real run read back what Hyper-V actually creates.
 - KVM nested inside Hyper-V isn't supported by Microsoft (see the nested virtualization reason above) and hasn't been tested on the lab host yet.
 
 ## Upgrading from the earlier scripts
@@ -307,7 +310,7 @@ See [the OZO Lab Create VMs change log](CHANGELOG.md).
 ## License
 Copyright (C) 2025-2026 Andy Lievertz.
 
-This script is free software, released under the [GNU General Public License, version 2](LICENSE) only (SPDX: `GPL-2.0-only`). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
+This script is free software, released under the [GNU General Public License, version 2 only (GPL-2.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
 
 ## Trademarks
 AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered trademark owned by Software in the Public Interest, Inc. Linux is the registered trademark of Linus Torvalds in the U.S. and other countries. Active Directory, Hyper-V, PowerShell, Windows and Windows Server are trademarks of the Microsoft group of companies. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations; their names are used only to identify the software that the script works with or was built with.

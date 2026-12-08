@@ -594,6 +594,32 @@ Describe "Both labs in one run" {
         $Information | Should -Match ([Regex]::Escape("Next, start 'OZO AD Lab Windows AD Domain Controller'"))
         $Information | Should -Not -Match ([Regex]::Escape("Next, start 'OZO Linux Lab"))
     }
+    It "-<Mode>: names only the Linux VMs created in this run in the Linux next step, when <Case>" -ForEach @(
+        @{ Mode = "All"; Case = "both are created"; Existing = @(); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "only AlmaLinux is created"; Existing = @("OZO Linux Lab Debian"); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "only Debian is created"; Existing = @("OZO Linux Lab AlmaLinux"); Expected = @("Next, start 'OZO Linux Lab Debian' and install it from its ISO at the VM's console.") }
+        @{ Mode = "All"; Case = "neither is created"; Existing = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Expected = @() }
+        @{ Mode = "Linux"; Case = "both are created"; Existing = @(); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "only AlmaLinux is created"; Existing = @("OZO Linux Lab Debian"); Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and install it from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "only Debian is created"; Existing = @("OZO Linux Lab AlmaLinux"); Expected = @("Next, start 'OZO Linux Lab Debian' and install it from its ISO at the VM's console.") }
+        @{ Mode = "Linux"; Case = "neither is created"; Existing = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Expected = @() }
+    ) {
+        $Parameters = New-OZOTestEnvironment -Mode $Mode
+        ForEach ($Name in $Existing) {
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Name })
+        }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        # Prove the case set up what it claims: the existing VMs were skipped and the rest of the Linux lab was created
+        @($Results | Where-Object { $_.Lab -eq "Linux" -and $_.Status -eq "Skipped" }).Count | Should -Be $Existing.Count
+        @($Results | Where-Object { $_.Lab -eq "Linux" -and $_.Status -eq "Created" }).Count | Should -Be (2 - $Existing.Count)
+        # Every Linux next-step message, compared whole: exactly the expected text, once, or none at all
+        [String[]] $NextSteps = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -like "Next, start 'OZO Linux Lab*" })
+        $NextSteps.Count | Should -Be $Expected.Count
+        If ($Expected.Count -gt 0) {
+            $NextSteps | Should -Be $Expected
+        }
+    }
     It "marks all four VMs Invalid and exits with 1 when a host check fails" {
         $Parameters = New-OZOTestEnvironment -Mode All
         (Get-OZOTestState).FeatureState = "Disabled"

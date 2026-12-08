@@ -30,14 +30,18 @@ None.
 
 ## Next steps
 
-1. **The human confirms two D21 points** (recorded as Open there): exit codes
-   now apply to single-lab runs too (the consultant recommends keeping it:
-   it's the OZO 0/1 rule); and the new Linux closing message ("Next, start
-   'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and
-   install each one from its ISO at the VM's console"), or Linny checks it.
-2. **Commela** reviews the D21 help and README changes (syntax blocks,
-   Example 1, "Starting the VMs", the exit-code sentence, the Linux message).
-   Help edits need a test run (the help-reading tests).
+1. **Done (the human, 2026-12-08):** D21's two points are confirmed. Exit
+   codes apply to single-lab runs too, and the Linux closing message is
+   approved as written.
+2. **Done 2026-12-08:** Commela's docs pass (help, README syntax headings,
+   "Starting the VMs" > "Linux lab", known limitations, licence wording);
+   Pshelly's D21 amendment (the Linux closing message names only the Linux
+   VMs created in the run; 8 tests); 252/252 on 7 and 5.1, PSSA 0.
+   **Contesta's official rerun and audit of the 8 new tests was running at
+   handoff:** if her verdict isn't in KNOWLEDGE.md or LOG.md, rerun her
+   (`pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
+   equivalent; mutate the message logic). Optional nit: move the four
+   `-Linux` cases from "Both labs in one run" to "Single lab unchanged".
 3. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 4. **At release** (after OZO-Lab v2.0.0): CHANGELOG dates, `merge-release`.
@@ -54,4 +58,4 @@ None.
 
 ## Open questions
 
-- The two D21 points in step 1.
+- None.

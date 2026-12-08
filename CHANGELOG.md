@@ -6,3 +6,4 @@
 |2026-Dec-05|1.0.0|The closing message for the Active Directory lab says to start the domain controller first, or both VMs together, because the client waits up to 45 minutes for the domain controller.|
 |2026-Dec-05|1.0.0|Packaging: the PSScriptInfo `.EXTERNALMODULEDEPENDENCIES` field is empty, so `Install-Script` installs the OZOFiles and OZOLogger modules from the PowerShell Gallery along with the script.|
 |2026-Dec-07|1.0.0|With neither `-AD` nor `-Linux`, or with both, the script creates both labs (all four VMs) in one run; a problem with one VM doesn't stop the others. `-AD` or `-Linux` alone still creates only that lab. The closing message gives the next step for each lab whose VMs were created. The script exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise.|
+|2026-Dec-08|1.0.0|The closing message for the Linux lab names only the Linux VMs created in that run, so a VM that already existed isn't listed for installation.|

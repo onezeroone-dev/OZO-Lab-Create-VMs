@@ -1,9 +1,9 @@
 # Agent documentation: OZO Lab Create VMs
 
-A single PowerShell script to be published to the PowerShell Gallery as `ozo-lab-create-vms`. It creates the Hyper-V VMs for either OZO Lab: with `-AD`, the Windows AD domain controller and client; with `-Linux`, `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian`. It replaces `OZO-AD-Lab-Create-VMs` and `OZO-Linux-Lab-Create-VMs` (decided by the human 2026-12-05; see DECISIONS D10-D12). Its history was seeded from `OZO-Linux-Lab-Create-VMs` on 2026-12-05, so the script is still `ozo-linux-lab-create-vms.ps1` until phase 2 renames it.
+A single PowerShell script to be published to the PowerShell Gallery as `ozo-lab-create-vms`. It creates the Hyper-V VMs for the OZO labs: with `-AD`, the Windows AD domain controller and client; with `-Linux`, `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian`; with neither switch, or both, all four (D21). It replaces `OZO-AD-Lab-Create-VMs` and `OZO-Linux-Lab-Create-VMs` (decided by the human 2026-12-05; see DECISIONS D10-D12). Its history was seeded from `OZO-Linux-Lab-Create-VMs` on 2026-12-05; the script is now `ozo-lab-create-vms.ps1`.
 
 These files carry project state between sessions. They're written for an
-agent, but they're readable by the operator. They're maintained by the
+agent, but they're readable by the human. They're maintained by the
 `handoff` skill.
 
 ## Reading order for a new session
@@ -22,7 +22,7 @@ Approved plans are kept in [plans/](plans/), named
 
 - [../README.md](../README.md): user-facing description, VM settings, parameters, output, tests, licence and trademarks.
 - [../CHANGELOG.md](../CHANGELOG.md): release history (1.0.0, unreleased).
-- [../ozo-linux-lab-create-vms.ps1](../ozo-linux-lab-create-vms.ps1): the script, with comment-based help and `PSScriptInfo`.
+- [../ozo-lab-create-vms.ps1](../ozo-lab-create-vms.ps1): the script, with comment-based help and `PSScriptInfo`.
 - [../Tests/](../Tests/): Pester suite (`Unit/`, `Support/`, opt-in `Live/`) and the runner `Invoke-UnitTests.ps1`.
 - Lab plan shared across projects: `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md` (build sheet and decisions; private, don't link it from public docs).
 - Replaced repos: `~/Git/Orchestrator/OZO-AD-Lab-Create-VMs` (AD settings come from its script) and `~/Git/Orchestrator/OZO-Linux-Lab-Create-VMs` (the seed).

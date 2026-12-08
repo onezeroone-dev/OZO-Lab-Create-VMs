@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-08 (D21 confirmed and amended, docs pass)
+
+- Agents: consultant, Commela, Pshelly, Contesta
+- The human confirmed D21's two points, then amended the Linux closing message to name only the VMs created (Pshelly, 8 tests, 252/252).
+- Commela's docs pass: help accuracy, README syntax headings, Linux lab subsection, known limitations. Contesta's rerun was in progress at handoff.
+
 ## 2026-12-08 (D21 both labs, real runs)
 
 - Agents: consultant, Pshelly, Contesta

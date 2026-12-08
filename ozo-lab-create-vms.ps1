@@ -21,9 +21,9 @@
 
 <#
     .SYNOPSIS
-    Creates the Hyper-V virtual machines for the One Zero One Lab: both labs by default, the Active Directory lab alone with -AD, or the Linux lab alone with -Linux.
+    Creates the Hyper-V virtual machines for the One Zero One labs: both labs by default, the Active Directory lab alone with -AD, or the Linux lab alone with -Linux.
     .DESCRIPTION
-    The ozo-lab-create-vms script creates the virtual machines (VMs) for one of the One Zero One (OZO) labs in Hyper-V. It replaces ozo-ad-lab-create-vms and ozo-linux-lab-create-vms. With neither -AD nor -Linux, or with both, it creates the VMs of both labs; with one of them, it creates only that lab's VMs:
+    The ozo-lab-create-vms script creates the virtual machines (VMs) for the One Zero One (OZO) labs in Hyper-V. It replaces ozo-ad-lab-create-vms and ozo-linux-lab-create-vms. With neither -AD nor -Linux, or with both, it creates the VMs of both labs; with one of them, it creates only that lab's VMs:
 
     -AD creates "OZO AD Lab Windows AD Domain Controller" (1 vCPU, dynamic memory from 512 MB to 2 GB) and "OZO AD Lab Windows Client" (2 vCPUs, dynamic memory from 512 MB to 4 GB) from the two custom ISOs, each with a 128 GB OS disk, Secure Boot with the Microsoft Windows template, and a virtual TPM. Start the domain controller first, or start both together: the client waits up to 45 minutes for the domain controller to answer.
 
@@ -37,7 +37,7 @@
 
     When it creates both labs, a problem with one lab's VMs (for example, a missing ISO) doesn't stop the other lab's VMs from being created. A problem with the host stops both.
 
-    The script writes one OZOLabVMResult object per VM to the pipeline, AD lab first, and writes its messages through OZOLogger. It exits with 1 if any VM is Invalid, Failed or RollbackFailed, and with 0 otherwise.
+    The script doesn't start the VMs; for each lab whose VMs it created, it ends with a message saying what to do next. It writes one OZOLabVMResult object per VM to the pipeline, AD lab first, and writes its messages through OZOLogger. Whichever labs it creates, it exits with 1 if any VM is Invalid, Failed or RollbackFailed, and with 0 otherwise.
     .PARAMETER AD
     Creates the Active Directory lab VMs. Without -Linux, it creates only these. With -Linux, or with neither switch, the script creates both labs.
     .PARAMETER Linux
@@ -60,7 +60,7 @@
     Prompts you for confirmation before creating each VM.
     .EXAMPLE
     ozo-lab-create-vms
-    Creates all four VMs, both labs, from the ISOs in your Downloads folder.
+    Creates both labs (all four VMs) from the ISOs in your Downloads folder. If one ISO is missing, the other VMs are still created, and the script exits with 1.
     .EXAMPLE
     ozo-lab-create-vms -AD
     Creates the two AD lab VMs from the custom ISOs in your Downloads folder.
@@ -85,7 +85,7 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. Exit codes: 0 when no VM failed, 1 when any VM is Invalid, Failed or RollbackFailed. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
     Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
@@ -189,10 +189,16 @@ Class Main {
             # AD VMs were created; log the start order
             $this.ozoLogger.Write("Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller).","Information")
         }
-        # Determine if any Linux VM was created; tell the operator what comes next
-        If (@($this.ozoVMs | Where-Object {$_.Lab -eq "Linux" -And $_.Status -eq "Created"}).Count -gt 0) {
-            # Linux VMs were created; log the next step
-            $this.ozoLogger.Write("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.","Information")
+        # Get the names of the Linux VMs created in this run, in build-sheet order; the next step names only these
+        [String[]] $CreatedLinuxVMNames = @($this.ozoVMs | Where-Object {$_.Lab -eq "Linux" -And $_.Status -eq "Created"} | ForEach-Object {[String]$_.VMName})
+        # Determine if more than one Linux VM was created
+        If ($CreatedLinuxVMNames.Count -gt 1) {
+            # More than one Linux VM was created; log the next step for each of them
+            $this.ozoLogger.Write(("Next, start '" + ($CreatedLinuxVMNames -join "' and '") + "' in either order, and install each one from its ISO at the VM's console."),"Information")
+        # ElseIf determine if one Linux VM was created
+        } ElseIf ($CreatedLinuxVMNames.Count -eq 1) {
+            # One Linux VM was created; log the next step for that VM only
+            $this.ozoLogger.Write(("Next, start '" + $CreatedLinuxVMNames[0] + "' and install it from its ISO at the VM's console."),"Information")
         }
         # Log a process complete message
         $this.ozoLogger.Write("Process complete.","Information")
