@@ -123,11 +123,11 @@ Function New-OZOTestLogger {
 Function New-OZOTestEnvironment {
     <#
         .SYNOPSIS
-        Creates a fresh folder under the Pester TestDrive with both ISOs of one lab and an empty VHDX folder, and returns the script parameters for it.
+        Creates a fresh folder under the Pester TestDrive with the ISOs of one lab or both labs and an empty VHDX folder, and returns the script parameters for it.
         .DESCRIPTION
         Each test gets its own folder, because the TestDrive is shared by every test in a Describe block. The parameters name the test switch explicitly; the switch-fallback tests remove HyperVSwitch to test the default.
         .PARAMETER Mode
-        Specifies the lab: AD or Linux.
+        Specifies the lab: AD or Linux (that switch is set), All (both labs, no switch) or Both (both labs, -AD and -Linux).
         .EXAMPLE
         $Parameters = New-OZOTestEnvironment -Mode Linux
         Creates the folder and returns a hashtable to splat onto the script.
@@ -138,20 +138,28 @@ Function New-OZOTestEnvironment {
     [CmdletBinding()]
     [OutputType([Hashtable])]
     Param (
-        [Parameter(Mandatory = $true)][ValidateSet("AD", "Linux")][String]$Mode
+        [Parameter(Mandatory = $true)][ValidateSet("AD", "Linux", "All", "Both")][String]$Mode
     )
     # Create the folders
     $Root = Join-Path -Path $TestDrive -ChildPath ([Guid]::NewGuid().Guid)
     $VHDXDir = Join-Path -Path $Root -ChildPath "Virtual Hard Disks"
     $null = New-Item -ItemType Directory -Path $VHDXDir -Force
     $Parameters = @{ HyperVSwitch = "OZO [Unit] Test Switch"; VHDXDir = $VHDXDir }
-    $Parameters[$Mode] = $true
-    # Determine the lab, and create its ISO files
-    If ($Mode -eq "AD") {
+    # Determine the switches; All sets neither
+    If ($Mode -eq "Both") {
+        $Parameters.AD = $true
+        $Parameters.Linux = $true
+    } ElseIf ($Mode -ne "All") {
+        $Parameters[$Mode] = $true
+    }
+    # Determine if the AD lab is included, and create its ISO files
+    If ($Mode -ne "Linux") {
         $Parameters.ClientISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Client.iso"
         $Parameters.ServerISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Server.iso"
         $null = New-Item -ItemType File -Path $Parameters.ClientISOPath, $Parameters.ServerISOPath -Force
-    } Else {
+    }
+    # Determine if the Linux lab is included, and create its ISO files
+    If ($Mode -ne "AD") {
         $Parameters.AlmaLinuxISOPath = Join-Path -Path $Root -ChildPath "AlmaLinux-10.3-x86_64-boot.iso"
         $Parameters.DebianISOPath = Join-Path -Path $Root -ChildPath "debian-13.8.0-amd64-netinst.iso"
         $null = New-Item -ItemType File -Path $Parameters.AlmaLinuxISOPath, $Parameters.DebianISOPath -Force

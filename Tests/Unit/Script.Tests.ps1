@@ -110,26 +110,29 @@ Describe "Parameters and help" {
         $script:Command = Get-Command -Name $script:ScriptUnderTest
         $script:ParamBlock = $script:Ast.ParamBlock
     }
-    It "supports ShouldProcess with ConfirmImpact Medium and has no default parameter set" {
+    It "supports ShouldProcess with ConfirmImpact Medium and defaults to the All parameter set, which creates both labs" {
         $Binding = $script:ParamBlock.Attributes | Where-Object { $_.TypeName.Name -eq "CmdletBinding" }
         ($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "SupportsShouldProcess" }).Argument.Extent.Text | Should -Be '$true'
         ($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "ConfirmImpact" }).Argument.Value | Should -Be "Medium"
-        @($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "DefaultParameterSetName" }).Count | Should -Be 0
+        ($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "DefaultParameterSetName" }).Argument.Value | Should -Be "All"
     }
-    It "has exactly the AD and Linux parameter sets, each with its mandatory switch" {
-        @($script:Command.ParameterSets.Name | Sort-Object) | Should -Be @("AD", "Linux")
-        ForEach ($Set in @("AD", "Linux")) {
-            $Parameter = ($script:Command.ParameterSets | Where-Object { $_.Name -eq $Set }).Parameters | Where-Object { $_.Name -eq $Set }
-            $Parameter.IsMandatory | Should -BeTrue
+    It "has exactly the All, AD, Both and Linux parameter sets, with the switches mandatory where they appear" {
+        @($script:Command.ParameterSets.Name | Sort-Object) | Should -Be @("AD", "All", "Both", "Linux")
+        ForEach ($Pair in @(@("AD", "AD"), @("Linux", "Linux"), @("Both", "AD"), @("Both", "Linux"))) {
+            $Parameter = ($script:Command.ParameterSets | Where-Object { $_.Name -eq $Pair[0] }).Parameters | Where-Object { $_.Name -eq $Pair[1] }
+            $Parameter.IsMandatory | Should -BeTrue -Because ($Pair -join ":")
         }
+        @(($script:Command.ParameterSets | Where-Object { $_.Name -eq "All" }).Parameters.Name | Where-Object { @("AD", "Linux") -contains $_ }).Count | Should -Be 0
     }
     It "puts <Name> in <Sets>" -ForEach @(
-        @{ Name = "ClientISOPath"; Sets = "AD" }
-        @{ Name = "ServerISOPath"; Sets = "AD" }
-        @{ Name = "AlmaLinuxISOPath"; Sets = "Linux" }
-        @{ Name = "DebianISOPath"; Sets = "Linux" }
-        @{ Name = "HyperVSwitch"; Sets = "AD,Linux" }
-        @{ Name = "VHDXDir"; Sets = "AD,Linux" }
+        @{ Name = "AD"; Sets = "AD,Both" }
+        @{ Name = "Linux"; Sets = "Both,Linux" }
+        @{ Name = "ClientISOPath"; Sets = "AD,All,Both" }
+        @{ Name = "ServerISOPath"; Sets = "AD,All,Both" }
+        @{ Name = "AlmaLinuxISOPath"; Sets = "All,Both,Linux" }
+        @{ Name = "DebianISOPath"; Sets = "All,Both,Linux" }
+        @{ Name = "HyperVSwitch"; Sets = "AD,All,Both,Linux" }
+        @{ Name = "VHDXDir"; Sets = "AD,All,Both,Linux" }
     ) {
         (@($script:Command.ParameterSets | Where-Object { $_.Parameters.Name -contains $Name } | ForEach-Object { $_.Name } | Sort-Object) -join ",") | Should -Be $Sets
     }
@@ -170,7 +173,12 @@ Describe "Parameters and help" {
     It "has a HelpMessage that matches the first sentence of the .PARAMETER help for <_>" -ForEach @("AD", "Linux", "ClientISOPath", "ServerISOPath", "AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir") {
         $Name = $_
         $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
-        $HelpMessage = (($Parameter.Attributes | Where-Object { $_.TypeName.Name -eq "Parameter" }).NamedArguments | Where-Object { $_.ArgumentName -eq "HelpMessage" }).Argument.Value
+        # A parameter in several sets has one Parameter attribute per set; each must carry the same HelpMessage
+        $Attributes = @($Parameter.Attributes | Where-Object { $_.TypeName.Name -eq "Parameter" })
+        $HelpMessages = @($Attributes | ForEach-Object { ($_.NamedArguments | Where-Object { $_.ArgumentName -eq "HelpMessage" }).Argument.Value })
+        $HelpMessages.Count | Should -Be $Attributes.Count
+        @($HelpMessages | Sort-Object -Unique).Count | Should -Be 1
+        $HelpMessage = $HelpMessages[0]
         $HelpText = (($script:Help.parameters.parameter | Where-Object { $_.name -eq $Name }).description | Out-String).Trim()
         # A missing HelpMessage would make the pattern "*", which matches anything
         $HelpMessage | Should -Not -BeNullOrEmpty
@@ -180,33 +188,58 @@ Describe "Parameters and help" {
 
 Describe "Parameter sets" {
     BeforeAll {
-        Add-OZOTestFailClosedMock
+        # Write a probe with the script's CmdletBinding and parameter block that only reports the parameter set it bound to, so binding can be tested without running anything
+        $Attributes = ($script:ParamBlock.Attributes | ForEach-Object { $_.Extent.Text }) -join "`r`n"
+        $script:ProbePath = Join-Path -Path $TestDrive -ChildPath "ParameterSetProbe.ps1"
+        Set-Content -LiteralPath $script:ProbePath -Value ($Attributes + "`r`n" + $script:ParamBlock.Extent.Text + "`r`n" + '$PSCmdlet.ParameterSetName')
+        # Invoke-OZOProbe function; runs the probe in a -NonInteractive child process of this edition, because a missing mandatory switch would otherwise prompt and wait for input
+        Function Invoke-OZOProbe {
+            Param ([String[]]$Arguments)
+            $Shell = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+            $Name = [Guid]::NewGuid().Guid
+            $ErrorFile = Join-Path -Path $TestDrive -ChildPath ($Name + ".err")
+            $OutputFile = Join-Path -Path $TestDrive -ChildPath ($Name + ".out")
+            $Process = Start-Process -FilePath $Shell -ArgumentList (@("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ('"' + $script:ProbePath + '"')) + $Arguments) -NoNewWindow -PassThru -RedirectStandardError $ErrorFile -RedirectStandardOutput $OutputFile
+            # Windows PowerShell 5.1 reports a null ExitCode unless the process handle is read while the process runs
+            $null = $Process.Handle
+            $Process.WaitForExit(60000) | Should -BeTrue
+            # Windows PowerShell 5.1 wraps the error text at the console width, so collapse the whitespace
+            [PSCustomObject]@{
+                ExitCode = $Process.ExitCode
+                Output   = ([System.IO.File]::ReadAllText($OutputFile)).Trim()
+                Error    = ([System.IO.File]::ReadAllText($ErrorFile)) -replace '\s+', ' '
+            }
+        }
     }
-    BeforeEach {
-        Add-OZOTestMock
-    }
-    It "rejects <Case> before doing anything" -ForEach @(
-        @{ Case = "neither -AD nor -Linux"; Arguments = @{} }
-        @{ Case = "both -AD and -Linux"; Arguments = @{ AD = $true; Linux = $true } }
-        @{ Case = "a Linux ISO with -AD"; Arguments = @{ AD = $true; AlmaLinuxISOPath = "C:\x.iso" } }
-        @{ Case = "an AD ISO with -Linux"; Arguments = @{ Linux = $true; ClientISOPath = "C:\x.iso" } }
+    It "resolves <Case> to the <Set> parameter set" -ForEach @(
+        @{ Case = "no arguments"; Arguments = @(); Set = "All" }
+        @{ Case = "only -HyperVSwitch and -VHDXDir"; Arguments = @("-HyperVSwitch", "S", "-VHDXDir", "C:\V"); Set = "All" }
+        @{ Case = "an AD ISO and a Linux ISO without a switch"; Arguments = @("-ClientISOPath", "C:\c.iso", "-DebianISOPath", "C:\d.iso"); Set = "All" }
+        @{ Case = "-AD and -Linux"; Arguments = @("-AD", "-Linux"); Set = "Both" }
+        @{ Case = "-AD -Linux with every ISO"; Arguments = @("-AD", "-Linux", "-ClientISOPath", "C:\c.iso", "-ServerISOPath", "C:\s.iso", "-AlmaLinuxISOPath", "C:\a.iso", "-DebianISOPath", "C:\d.iso"); Set = "Both" }
+        @{ Case = "-AD alone"; Arguments = @("-AD"); Set = "AD" }
+        @{ Case = "-AD with an AD ISO"; Arguments = @("-AD", "-ServerISOPath", "C:\s.iso"); Set = "AD" }
+        @{ Case = "-Linux alone"; Arguments = @("-Linux"); Set = "Linux" }
+        @{ Case = "-Linux with a Linux ISO"; Arguments = @("-Linux", "-AlmaLinuxISOPath", "C:\a.iso"); Set = "Linux" }
     ) {
-        { & $script:ScriptUnderTest @Arguments } | Should -Throw -ErrorId "AmbiguousParameterSet*"
-        Should -Invoke -CommandName New-OZOLogger -Times 0 -Exactly
-        Should -Invoke -CommandName New-VM -Times 0 -Exactly
+        $Probe = Invoke-OZOProbe -Arguments $Arguments
+        $Probe.Error.Trim() | Should -BeNullOrEmpty
+        $Probe.ExitCode | Should -Be 0
+        $Probe.Output | Should -Be $Set
     }
-    It "fails without prompting when neither switch is given in a -NonInteractive session" {
-        # Run the copy in a child process of this edition; it must fail fast with the parameter-set error instead of waiting for input
-        $Shell = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-        $ErrorFile = Join-Path -Path $TestDrive -ChildPath "stderr.txt"
-        $Process = Start-Process -FilePath $Shell -ArgumentList @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ('"' + $script:ScriptUnderTest + '"')) -NoNewWindow -PassThru -RedirectStandardError $ErrorFile -RedirectStandardOutput (Join-Path -Path $TestDrive -ChildPath "stdout.txt")
-        $Process.WaitForExit(60000) | Should -BeTrue
-        $Process.ExitCode | Should -Not -Be 0
-        # Windows PowerShell 5.1 wraps the error text at the console width, so compare with the whitespace collapsed
-        ((Get-Content -LiteralPath $ErrorFile -Raw) -replace '\s+', ' ') | Should -Match "Parameter set cannot be resolved"
+    It "rejects <Case> without prompting" -ForEach @(
+        @{ Case = "a Linux ISO with -AD"; Arguments = @("-AD", "-AlmaLinuxISOPath", "C:\x.iso") }
+        @{ Case = "a Debian ISO with -AD"; Arguments = @("-AD", "-DebianISOPath", "C:\x.iso") }
+        @{ Case = "an AD ISO with -Linux"; Arguments = @("-Linux", "-ClientISOPath", "C:\x.iso") }
+        @{ Case = "an AD Server ISO with -Linux"; Arguments = @("-Linux", "-ServerISOPath", "C:\x.iso") }
+    ) {
+        # The Both set is the only one with both parameters, and it needs the other switch, so binding fails on the missing switch
+        $Probe = Invoke-OZOProbe -Arguments $Arguments
+        $Probe.ExitCode | Should -BeGreaterThan 0
+        $Probe.Output | Should -BeNullOrEmpty
+        $Probe.Error | Should -Match "missing mandatory parameters|Parameter set cannot be resolved"
     }
 }
-
 Describe "Test seam" {
     BeforeAll {
         # Make every unmocked Hyper-V command throw

@@ -21,9 +21,9 @@
 
 <#
     .SYNOPSIS
-    Creates the Hyper-V virtual machines for the One Zero One Lab: the Active Directory lab with -AD, or the Linux lab with -Linux.
+    Creates the Hyper-V virtual machines for the One Zero One Lab: both labs by default, the Active Directory lab alone with -AD, or the Linux lab alone with -Linux.
     .DESCRIPTION
-    The ozo-lab-create-vms script creates the virtual machines (VMs) for one of the One Zero One (OZO) labs in Hyper-V. It replaces ozo-ad-lab-create-vms and ozo-linux-lab-create-vms. Choose one lab:
+    The ozo-lab-create-vms script creates the virtual machines (VMs) for one of the One Zero One (OZO) labs in Hyper-V. It replaces ozo-ad-lab-create-vms and ozo-linux-lab-create-vms. With neither -AD nor -Linux, or with both, it creates the VMs of both labs; with one of them, it creates only that lab's VMs:
 
     -AD creates "OZO AD Lab Windows AD Domain Controller" (1 vCPU, dynamic memory from 512 MB to 2 GB) and "OZO AD Lab Windows Client" (2 vCPUs, dynamic memory from 512 MB to 4 GB) from the two custom ISOs, each with a 128 GB OS disk, Secure Boot with the Microsoft Windows template, and a virtual TPM. Start the domain controller first, or start both together: the client waits up to 45 minutes for the domain controller to answer.
 
@@ -35,19 +35,21 @@
 
     Before it creates anything, the script checks that the Hyper-V feature is enabled, that the switch exists and that the VHDX folder is writable. For each VM, it then checks that the ISO exists and that none of the VM's VHDX files exist yet. A VM that already exists is skipped. If a step fails part-way, the script removes that VM and deletes only the VHDX files that this run created. It warns if the VHDX drive would have less than 50 GB free once every new disk grows to its full size.
 
-    The script writes one OZOLabVMResult object per VM to the pipeline, and writes its messages through OZOLogger.
+    When it creates both labs, a problem with one lab's VMs (for example, a missing ISO) doesn't stop the other lab's VMs from being created. A problem with the host stops both.
+
+    The script writes one OZOLabVMResult object per VM to the pipeline, AD lab first, and writes its messages through OZOLogger. It exits with 1 if any VM is Invalid, Failed or RollbackFailed, and with 0 otherwise.
     .PARAMETER AD
-    Creates the Active Directory lab VMs. You can't use it with -Linux.
+    Creates the Active Directory lab VMs. Without -Linux, it creates only these. With -Linux, or with neither switch, the script creates both labs.
     .PARAMETER Linux
-    Creates the Linux lab VMs. You can't use it with -AD.
+    Creates the Linux lab VMs. Without -AD, it creates only these. With -AD, or with neither switch, the script creates both labs.
     .PARAMETER ClientISOPath
-    Specifies the path to the custom Windows client ISO. AD only. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Client.iso.
+    Specifies the path to the custom Windows client ISO. Used for the AD lab, so not with -Linux alone. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Client.iso.
     .PARAMETER ServerISOPath
-    Specifies the path to the custom Windows Server ISO. AD only. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Server.iso.
+    Specifies the path to the custom Windows Server ISO. Used for the AD lab, so not with -Linux alone. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Server.iso.
     .PARAMETER AlmaLinuxISOPath
-    Specifies the path to the AlmaLinux 10 installation ISO. Linux only. The default is $Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso.
+    Specifies the path to the AlmaLinux 10 installation ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso.
     .PARAMETER DebianISOPath
-    Specifies the path to the Debian 13 netinst ISO. Linux only. The default is $Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso.
+    Specifies the path to the Debian 13 netinst ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso.
     .PARAMETER HyperVSwitch
     Specifies the name of the Hyper-V switch to connect the VMs to. By default, the script uses "OZO Lab NAT", or an existing "OZO AD Lab NAT" if only that switch exists. A name you give is used exactly, without that fallback.
     .PARAMETER VHDXDir
@@ -56,6 +58,9 @@
     Shows what would happen if the script runs. The checks still run, including the VHDX folder writability check, which creates and deletes a temporary file; no VM or VHDX file is created.
     .PARAMETER Confirm
     Prompts you for confirmation before creating each VM.
+    .EXAMPLE
+    ozo-lab-create-vms
+    Creates all four VMs, both labs, from the ISOs in your Downloads folder.
     .EXAMPLE
     ozo-lab-create-vms -AD
     Creates the two AD lab VMs from the custom ISOs in your Downloads folder.
@@ -80,21 +85,22 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. Exit codes: 0 when no VM failed, 1 when any VM is Invalid, Failed or RollbackFailed. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
     Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
 
 # Parameters
-[CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact="Medium")]
+[CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact="Medium",DefaultParameterSetName="All")]
 [OutputType([PSCustomObject])]
 Param (
-    [Parameter(Mandatory=$true,ParameterSetName="AD",HelpMessage="Creates the Active Directory lab VMs.")][Switch]$AD,
-    [Parameter(Mandatory=$true,ParameterSetName="Linux",HelpMessage="Creates the Linux lab VMs.")][Switch]$Linux,
-    [Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows client ISO.")][ValidateNotNullOrEmpty()][String]$ClientISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Client.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows Server ISO.")][ValidateNotNullOrEmpty()][String]$ServerISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Server.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso"),
+    [Parameter(Mandatory=$true,ParameterSetName="AD",HelpMessage="Creates the Active Directory lab VMs.")][Parameter(Mandatory=$true,ParameterSetName="Both",HelpMessage="Creates the Active Directory lab VMs.")][Switch]$AD,
+    [Parameter(Mandatory=$true,ParameterSetName="Linux",HelpMessage="Creates the Linux lab VMs.")][Parameter(Mandatory=$true,ParameterSetName="Both",HelpMessage="Creates the Linux lab VMs.")][Switch]$Linux,
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows client ISO.")][ValidateNotNullOrEmpty()][String]$ClientISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Client.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows Server ISO.")][ValidateNotNullOrEmpty()][String]$ServerISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Server.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso"),
+
     [Parameter(Mandatory=$false,HelpMessage="Specifies the name of the Hyper-V switch to connect the VMs to.")][ValidateNotNullOrEmpty()][String]$HyperVSwitch = "OZO Lab NAT",
     [Parameter(Mandatory=$false,HelpMessage="Specifies the folder for the VHDX files.")][ValidateNotNullOrEmpty()][String]$VHDXDir = (Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")
 )
@@ -116,7 +122,8 @@ Class Main {
     Hidden [String] $PrerequisitesURL = "https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/"
     # PROPERTIES: Strings
     [String] $HyperVSwitch = $null
-    [String] $Lab = $null
+    # PROPERTIES: String Arrays
+    [String[]] $Labs = @()
     # PROPERTIES: OZOLabVM Lists
     [System.Collections.Generic.List[OZOLabVM]] $ozoVMs = @()
     # PROPERTIES: PSCustomObject Lists
@@ -124,17 +131,27 @@ Class Main {
     # PROPERTIES: String Lists
     [System.Collections.Generic.List[String]] $EnvironmentMessages = @()
     # METHODS: Constructor method
-    Main([String]$Lab,[Hashtable]$ISOPaths,[String]$HyperVSwitch,[Boolean]$SwitchBound,[String]$VHDXDir,[System.Management.Automation.PSCmdlet]$Cmdlet) {
+    Main([String[]]$Labs,[Hashtable]$ISOPaths,[String]$HyperVSwitch,[Boolean]$SwitchBound,[String]$VHDXDir,[System.Management.Automation.PSCmdlet]$Cmdlet) {
         # Set properties
-        $this.Lab          = $Lab
+        $this.Labs         = $Labs
         $this.HyperVSwitch = $HyperVSwitch
         $this.SwitchBound  = $SwitchBound
         # Create a logger object and log a process start message
         $this.ozoLogger = (New-OZOLogger)
-        $this.ozoLogger.Write(("Process starting (" + $Lab + " lab)."),"Information")
-        # Iterate over the lab's build sheet; create a VM object for each definition
-        ForEach ($Definition in [OZOLabVM]::GetDefinitions($Lab,$ISOPaths)) {
-            $this.ozoVMs.Add([OZOLabVM]::new($Definition,$Lab,$HyperVSwitch,$VHDXDir,$this.ozoLogger))
+        # Set the lab noun for the start message
+        [String] $LabNoun = "lab"
+        # Determine if more than one lab is being created
+        If ($Labs.Count -gt 1) {
+            # More than one lab; use the plural
+            $LabNoun = "labs"
+        }
+        $this.ozoLogger.Write(("Process starting (" + ($Labs -join " and ") + " " + $LabNoun + ")."),"Information")
+        # Iterate over the labs; each VM is validated on its own, so a lab whose ISO is missing doesn't stop the other lab
+        ForEach ($Lab in $Labs) {
+            # Iterate over the lab's build sheet; create a VM object for each definition
+            ForEach ($Definition in [OZOLabVM]::GetDefinitions($Lab,$ISOPaths)) {
+                $this.ozoVMs.Add([OZOLabVM]::new($Definition,$Lab,$HyperVSwitch,$VHDXDir,$this.ozoLogger))
+            }
         }
         # Determine if the environment validates
         If ($this.ValidateEnvironment($VHDXDir) -eq $true) {
@@ -167,10 +184,15 @@ Class Main {
             $ozoVM.LogOutcome()
             $this.Results.Add($ozoVM.GetResult())
         }
-        # Determine if this is the AD lab and any VM was created; tell the operator the start order
-        If ($this.Lab -eq "AD" -And @($this.ozoVMs | Where-Object {$_.Status -eq "Created"}).Count -gt 0) {
+        # Determine if any AD VM was created; tell the operator the start order
+        If (@($this.ozoVMs | Where-Object {$_.Lab -eq "AD" -And $_.Status -eq "Created"}).Count -gt 0) {
             # AD VMs were created; log the start order
             $this.ozoLogger.Write("Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller).","Information")
+        }
+        # Determine if any Linux VM was created; tell the operator what comes next
+        If (@($this.ozoVMs | Where-Object {$_.Lab -eq "Linux" -And $_.Status -eq "Created"}).Count -gt 0) {
+            # Linux VMs were created; log the next step
+            $this.ozoLogger.Write("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.","Information")
         }
         # Log a process complete message
         $this.ozoLogger.Write("Process complete.","Information")
@@ -610,8 +632,23 @@ Class OZOLabVM {
 # MAIN
 # Determine if the script was run rather than dot-sourced; the tests dot-source it to load the classes without creating anything
 If ($MyInvocation.InvocationName -ne ".") {
-    # Collect the ISO paths for the chosen lab
+    # Collect the ISO paths for every lab
     [Hashtable] $ISOPaths = @{ Client = $ClientISOPath; Server = $ServerISOPath; AlmaLinux = $AlmaLinuxISOPath; Debian = $DebianISOPath }
+    # Set the labs from the parameter set: neither switch (the All set) or both switches (the Both set) create both labs
+    [String[]] $Labs = @("AD","Linux")
+    # Determine if one lab was chosen with -AD or -Linux alone
+    If (@("AD","Linux") -Contains $PSCmdlet.ParameterSetName) {
+        # One lab was chosen; create only that lab
+        $Labs = @($PSCmdlet.ParameterSetName)
+    }
     # Create the VMs and write one result object per VM to the pipeline
-    ([Main]::new($PSCmdlet.ParameterSetName,$ISOPaths,$HyperVSwitch,$PSBoundParameters.ContainsKey("HyperVSwitch"),$VHDXDir,$PSCmdlet)).Results
+    [PSCustomObject[]] $Results = ([Main]::new($Labs,$ISOPaths,$HyperVSwitch,$PSBoundParameters.ContainsKey("HyperVSwitch"),$VHDXDir,$PSCmdlet)).Results
+    $Results
+    # Determine if any VM failed a check or a step; Created, Skipped and Declined are not failures
+    If (@($Results | Where-Object {@("Invalid","Failed","RollbackFailed") -Contains $_.Status}).Count -gt 0) {
+        # A VM failed; exit with 1
+        exit 1
+    }
+    # No VM failed; exit with 0
+    exit 0
 }

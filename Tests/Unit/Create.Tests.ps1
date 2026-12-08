@@ -514,3 +514,102 @@ Describe "Lab-specific behaviour" {
         ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Domain Controller"
     }
 }
+
+Describe "Both labs in one run" {
+    BeforeEach {
+        Add-OZOTestMock
+    }
+    It "creates all four VMs, AD lab first, with <Case>" -ForEach @(
+        @{ Case = "neither -AD nor -Linux"; Mode = "All" }
+        @{ Case = "-AD and -Linux together"; Mode = "Both" }
+    ) {
+        $Parameters = New-OZOTestEnvironment -Mode $Mode
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.VMName | Should -Be @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client", "OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian")
+        $Results.Lab | Should -Be @("AD", "AD", "Linux", "Linux")
+        $Results.Status | Should -Be @("Created", "Created", "Created", "Created")
+        $Results.ISOPath | Should -Be @($Parameters.ServerISOPath, $Parameters.ClientISOPath, $Parameters.AlmaLinuxISOPath, $Parameters.DebianISOPath)
+        Should -Invoke -CommandName New-VM -Times 4 -Exactly
+        Should -Invoke -CommandName New-OZOLogger -Times 1 -Exactly
+        Should -Invoke -CommandName Get-VMSwitch -Times 1 -Exactly
+        $Information = (Get-OZOTestLogMessage -Level Information) -join " "
+        $Information | Should -Match ([Regex]::Escape("Process starting (AD and Linux labs)."))
+        $Information | Should -Match ([Regex]::Escape("Next, start 'OZO AD Lab Windows AD Domain Controller'"))
+        $Information | Should -Match ([Regex]::Escape("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian'"))
+        Get-OZOTestLogMessage -Level Error | Should -BeNullOrEmpty
+    }
+    It "builds the <Built> lab when an ISO of the <Broken> lab is missing, reports that lab's VM Invalid and exits with 1" -ForEach @(
+        @{ Broken = "Linux"; Built = "AD"; ISOKey = "DebianISOPath"; MissingVM = "OZO Linux Lab Debian"; OtherBrokenVM = "OZO Linux Lab AlmaLinux"; Cue = "Next, start 'OZO AD Lab Windows AD Domain Controller'"; NoCue = "Next, start 'OZO Linux Lab" }
+        @{ Broken = "AD"; Built = "Linux"; ISOKey = "ServerISOPath"; MissingVM = "OZO AD Lab Windows AD Domain Controller"; OtherBrokenVM = "OZO AD Lab Windows Client"; Cue = "Next, start 'OZO Linux Lab AlmaLinux'"; NoCue = "Next, start 'OZO AD Lab" }
+    ) {
+        $Parameters = New-OZOTestEnvironment -Mode All
+        Remove-Item -LiteralPath $Parameters[$ISOKey]
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Count | Should -Be 4
+        $Missing = $Results | Where-Object { $_.VMName -eq $MissingVM }
+        $Missing.Status | Should -Be "Invalid"
+        ($Missing.Messages -join " ") | Should -Match ([Regex]::Escape("Cannot find the ISO '" + $Parameters[$ISOKey] + "'."))
+        # Each VM is checked on its own, so the broken lab's other VM is still created
+        ($Results | Where-Object { $_.VMName -eq $OtherBrokenVM }).Status | Should -Be "Created"
+        @($Results | Where-Object { $_.Lab -eq $Built }).Status | Should -Be @("Created", "Created")
+        Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $MissingVM }
+        Should -Invoke -CommandName New-VM -Times 3 -Exactly
+        $Information = (Get-OZOTestLogMessage -Level Information) -join " "
+        $Information | Should -Match ([Regex]::Escape($Cue))
+        ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match ([Regex]::Escape($MissingVM + ": Invalid."))
+    }
+    It "gives only the cue of the lab whose VMs were created when the other lab's VMs both fail their checks" {
+        $Parameters = New-OZOTestEnvironment -Mode Both
+        Remove-Item -LiteralPath $Parameters.AlmaLinuxISOPath, $Parameters.DebianISOPath
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Status | Should -Be @("Created", "Created", "Invalid", "Invalid")
+        $Information = (Get-OZOTestLogMessage -Level Information) -join " "
+        $Information | Should -Match ([Regex]::Escape("Next, start 'OZO AD Lab Windows AD Domain Controller'"))
+        $Information | Should -Not -Match ([Regex]::Escape("Next, start 'OZO Linux Lab"))
+    }
+    It "marks all four VMs Invalid and exits with 1 when a host check fails" {
+        $Parameters = New-OZOTestEnvironment -Mode All
+        (Get-OZOTestState).FeatureState = "Disabled"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Status | Should -Be @("Invalid", "Invalid", "Invalid", "Invalid")
+        Should -Invoke -CommandName New-VM -Times 0 -Exactly
+    }
+    It "creates nothing under -WhatIf, reports all four VMs Declined and exits with 0" {
+        $Parameters = New-OZOTestEnvironment -Mode All
+        $Results = @(& $script:ScriptUnderTest @Parameters -WhatIf)
+        $LASTEXITCODE | Should -Be 0
+        $Results.Status | Should -Be @("Declined", "Declined", "Declined", "Declined")
+        Should -Invoke -CommandName New-VM -Times 0 -Exactly
+    }
+}
+
+Describe "Single lab unchanged" {
+    BeforeEach {
+        Add-OZOTestMock
+    }
+    It "-<Mode> creates only that lab's two VMs, gives only its cue and exits with 0" -ForEach @(
+        @{ Mode = "AD"; VMs = @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client"); Other = "Next, start 'OZO Linux Lab" }
+        @{ Mode = "Linux"; VMs = @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian"); Other = "Next, start 'OZO AD Lab" }
+    ) {
+        $Parameters = New-OZOTestEnvironment -Mode $Mode
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.VMName | Should -Be $VMs
+        Should -Invoke -CommandName New-VM -Times 2 -Exactly
+        $Messages = (Get-OZOTestLogMessage) -join " "
+        $Messages | Should -Match ([Regex]::Escape("Process starting (" + $Mode + " lab)."))
+        $Messages | Should -Not -Match ([Regex]::Escape($Other))
+    }
+    It "-<_> exits with 1 when one of its ISOs is missing" -ForEach @("AD", "Linux") {
+        $Parameters = New-OZOTestEnvironment -Mode $_
+        $Key = @{ AD = "ClientISOPath"; Linux = "AlmaLinuxISOPath" }[$_]
+        Remove-Item -LiteralPath $Parameters[$Key]
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        @($Results | Where-Object { $_.Status -eq "Invalid" }).Count | Should -Be 1
+    }
+}
