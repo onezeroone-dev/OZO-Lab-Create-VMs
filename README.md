@@ -14,7 +14,7 @@ This script replaces `ozo-ad-lab-create-vms` and `ozo-linux-lab-create-vms`. If 
 ### Active Directory lab
 |Setting|OZO AD Lab Windows AD Domain Controller|OZO AD Lab Windows Client|
 |-------|---------------------------------------|-------------------------|
-|Installation ISO|`OZO-AD-Lab-Server.iso` (custom)|`OZO-AD-Lab-Client.iso` (custom)|
+|Installation ISO|`OZO-AD-Lab-Windows-Server.iso` (custom)|`OZO-AD-Lab-Windows-Client.iso` (custom)|
 |Generation|2|2|
 |Virtual processors|1|2|
 |Memory|Dynamic, 512 MB to 2 GB, starting at 2 GB|Dynamic, 512 MB to 4 GB, starting at 4 GB|
@@ -75,10 +75,10 @@ The script logs a warning if creating the VMs could leave less than 50 GB free o
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
 - The [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.1.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.1.0 or later.
 - The installation ISOs:
-  - for the Active Directory lab, the two custom ISOs, `OZO-AD-Lab-Server.iso` and `OZO-AD-Lab-Client.iso`;
+  - for the Active Directory lab, the two custom ISOs, `OZO-AD-Lab-Windows-Server.iso` and `OZO-AD-Lab-Windows-Client.iso`;
   - for the Linux lab, the AlmaLinux 10 boot ISO for x86_64, from [the AlmaLinux download page](https://almalinux.org/get-almalinux/), and the Debian 13 netinst ISO for amd64, from [the Debian network install page](https://www.debian.org/distrib/netinst).
 
-The default ISO paths are in your *Downloads* folder: `OZO-AD-Lab-Server.iso` and `OZO-AD-Lab-Client.iso`, or the vendor file names `AlmaLinux-10.3-x86_64-boot.iso` and `debian-13.8.0-amd64-netinst.iso`. If your files have other names or are somewhere else, pass their paths with the ISO parameters.
+The default ISO paths are in your *Downloads* folder: `OZO-AD-Lab-Windows-Server.iso` and `OZO-AD-Lab-Windows-Client.iso`, or the vendor file names `AlmaLinux-10.3-x86_64-boot.iso` and `debian-13.8.0-amd64-netinst.iso`. If your files have other names or are somewhere else, pass their paths with the ISO parameters.
 
 The AlmaLinux boot ISO installs over the network, so that VM needs internet access through the lab switch during installation; the switch's NAT provides it.
 
@@ -154,8 +154,8 @@ The headings are the parameter set names that `Get-Help` shows. With neither `-A
 |---------|---|-----------|-------|
 |`AD`|AD|Creates the Active Directory lab VMs. Without `-Linux`, only these.|Off (with `-Linux` also off, both labs are created)|
 |`Linux`|Linux|Creates the Linux lab VMs. Without `-AD`, only these.|Off (with `-AD` also off, both labs are created)|
-|`ClientISOPath`|AD|Specifies the path to the custom Windows client ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Client.iso`|
-|`ServerISOPath`|AD|Specifies the path to the custom Windows Server ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Server.iso`|
+|`ClientISOPath`|AD|Specifies the path to the custom Windows client ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Client.iso`|
+|`ServerISOPath`|AD|Specifies the path to the custom Windows Server ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Server.iso`|
 |`AlmaLinuxISOPath`|Linux|Specifies the path to the AlmaLinux 10 installation ISO.|`$Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso`|
 |`DebianISOPath`|Linux|Specifies the path to the Debian 13 netinst ISO.|`$Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso`|
 |`HyperVSwitch`|Both|Specifies the name of the Hyper-V switch to connect the VMs to. A name you give is used exactly, without the fallback to `OZO AD Lab NAT`.|`OZO Lab NAT`, or an existing `OZO AD Lab NAT`|

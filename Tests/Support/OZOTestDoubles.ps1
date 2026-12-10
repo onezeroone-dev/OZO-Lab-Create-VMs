@@ -154,8 +154,8 @@ Function New-OZOTestEnvironment {
     }
     # Determine if the AD lab is included, and create its ISO files
     If ($Mode -ne "Linux") {
-        $Parameters.ClientISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Client.iso"
-        $Parameters.ServerISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Server.iso"
+        $Parameters.ClientISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Windows-Client.iso"
+        $Parameters.ServerISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Windows-Server.iso"
         $null = New-Item -ItemType File -Path $Parameters.ClientISOPath, $Parameters.ServerISOPath -Force
     }
     # Determine if the Linux lab is included, and create its ISO files

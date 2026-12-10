@@ -1,6 +1,14 @@
 # Status
 
-Last handoff: 2026-12-08
+Last handoff: 2026-12-10
+
+**2026-12-10:** the default Windows ISOs are `OZO-AD-Lab-Windows-Client.iso`
+and `OZO-AD-Lab-Windows-Server.iso` (256/256 on 7 and 5.1). **Next (Pshelly):**
+the linux-isos plan's step 4 for this repo (OZO-Lab-Customize-ISOs): default
+`-AlmaLinuxISOPath` and `-DebianISOPath` to `OZO-Linux-Lab-AlmaLinux.iso` and
+`OZO-Linux-Lab-Debian.iso` in Downloads, falling back to the stock names with
+a warning, only when the parameter wasn't given. With it, if the human
+confirms, the pins in the global `PINS.md`.
 
 Part of the OZO Lab rework (decisions and release order:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; cross-repo

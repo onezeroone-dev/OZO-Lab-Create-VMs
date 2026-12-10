@@ -137,8 +137,8 @@ Describe "Parameters and help" {
         (@($script:Command.ParameterSets | Where-Object { $_.Parameters.Name -contains $Name } | ForEach-Object { $_.Name } | Sort-Object) -join ",") | Should -Be $Sets
     }
     It "defaults <Name> to <Default>, keeping the old scripts' parameter names" -ForEach @(
-        @{ Name = "ClientISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Client.iso")' }
-        @{ Name = "ServerISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Server.iso")' }
+        @{ Name = "ClientISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso")' }
+        @{ Name = "ServerISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Server.iso")' }
         @{ Name = "AlmaLinuxISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso")' }
         @{ Name = "DebianISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso")' }
         @{ Name = "HyperVSwitch"; Default = '"OZO Lab NAT"' }

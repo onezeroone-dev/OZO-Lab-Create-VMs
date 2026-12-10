@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (Windows ISO names)
+
+- Agents: the consultant.
+- The default Windows ISO paths use the customized ISOs' new names. 256/256 on 7 and 5.1.
+
 ## 2026-12-08 (gaps filled; green and sound)
 
 - Agents: consultant, Pshelly, Contesta
