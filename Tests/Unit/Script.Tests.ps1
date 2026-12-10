@@ -56,8 +56,8 @@ Describe "Script file" {
         $HyperVCommands = @("Get-VM", "New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService", "Remove-VM", "Get-VMSwitch")
         $Checked = @($HyperVCommands + @("Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Checked -contains $Node.GetCommandName() }, $true))
-        # Expect 23 calls: each listed command once, and Get-VM, Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice
-        $Calls.Count | Should -Be 23
+        # Expect 24 calls: each listed command once, except Get-VM (validate, create and roll back) three times, and Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice
+        $Calls.Count | Should -Be 24
         ForEach ($Call in $Calls) {
             $ErrorAction = $Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "ErrorAction" }
             $Index = [Array]::IndexOf($Call.CommandElements, $ErrorAction)
@@ -66,7 +66,7 @@ Describe "Script file" {
     }
     It "calls Get-VM and Get-VMSwitch without -Name, which would treat the name as a wildcard pattern" {
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and @("Get-VM", "Get-VMSwitch") -contains $Node.GetCommandName() }, $true))
-        $Calls.Count | Should -Be 3
+        $Calls.Count | Should -Be 4
         ForEach ($Call in $Calls) {
             @($Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "Name" }).Count | Should -Be 0
         }

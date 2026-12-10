@@ -43,7 +43,7 @@ $script:OZOTestStubParameters = [Ordered]@{
     "Set-VMNetworkAdapter"        = '$VMName, $MacAddressSpoofing, $DhcpGuard, $RouterGuard'
     "Get-VMIntegrationService"    = '$VMName'
     "Enable-VMIntegrationService" = '[Parameter(ValueFromPipeline = $true)]$VMIntegrationService'
-    "Remove-VM"                   = '$Name, [Switch]$Force'
+    "Remove-VM"                   = '$VM, [Switch]$Force'
     "Start-VM"                    = '$Name'
 }
 
@@ -209,7 +209,13 @@ Function Add-OZOTestMock {
     Mock -CommandName Get-PSDrive -MockWith { [PSCustomObject]@{ Name = $Name; Free = $global:OZOTestState.FreeBytes } }
     # Mock the switch and VM lists
     Mock -CommandName Get-VMSwitch -MockWith { ForEach ($SwitchName in $global:OZOTestState.Switches) { [PSCustomObject]@{ Name = $SwitchName } } }
-    Mock -CommandName Get-VM -MockWith { $global:OZOTestState.VMs.ToArray() }
+    # Give each VM that a test added without an Id a random one, as every real VM has
+    Mock -CommandName Get-VM -MockWith {
+        ForEach ($FakeVM in $global:OZOTestState.VMs.ToArray()) {
+            If ($FakeVM.PSObject.Properties.Name -notcontains "Id") { $FakeVM | Add-Member -MemberType NoteProperty -Name Id -Value ([Guid]::NewGuid()) }
+            $FakeVM
+        }
+    }
     # Mock New-VM; it records the VM and creates the OS disk file
     Mock -CommandName New-VM -MockWith {
         # Determine if the path is outside the TestDrive
@@ -219,7 +225,7 @@ Function Add-OZOTestMock {
         }
         # Create the OS disk file, record the VM and return it
         $null = New-Item -ItemType File -Path $NewVHDPath -Force
-        $VM = [PSCustomObject]@{ Name = $Name }
+        $VM = [PSCustomObject]@{ Name = $Name; Id = [Guid]::NewGuid() }
         $global:OZOTestState.VMs.Add($VM)
         $VM
     }
@@ -234,10 +240,8 @@ Function Add-OZOTestMock {
         $null = New-Item -ItemType File -Path $Path -Force
         [PSCustomObject]@{ Path = $Path }
     }
-    # Mock Remove-VM; it removes the VM from the list (the real command doesn't delete VHDX files either)
-    Mock -CommandName Remove-VM -MockWith {
-        ForEach ($VM in @($global:OZOTestState.VMs | Where-Object { $_.Name -eq $Name })) { $null = $global:OZOTestState.VMs.Remove($VM) }
-    }
+    # Mock Remove-VM; it removes the VM object from the list (the real command doesn't delete VHDX files either)
+    Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { $null = $global:OZOTestState.VMs.Remove($VM) }
     # Mock the configuration commands
     Mock -CommandName Set-VM -MockWith { }
     Mock -CommandName Set-VMMemory -MockWith { }
@@ -276,7 +280,7 @@ Function Add-OZOTestFailClosedMock {
     # Iterate over the commands to mock each one to throw
     ForEach ($CommandName in ($CommandNames | Sort-Object -Unique)) {
         # Set the parameter types to remove; the first mock of a command fixes its parameters, so these match the specific mocks in Add-OZOTestMock
-        $RemoveParameterType = @{ "Set-VMFirmware" = @("FirstBootDevice"); "Enable-VMIntegrationService" = @("VMIntegrationService") }[$CommandName]
+        $RemoveParameterType = @{ "Set-VMFirmware" = @("FirstBootDevice"); "Enable-VMIntegrationService" = @("VMIntegrationService"); "Remove-VM" = @("VM") }[$CommandName]
         # Determine if parameter types must be removed
         If ($null -ne $RemoveParameterType) {
             # Parameter types must be removed; mock the command without them

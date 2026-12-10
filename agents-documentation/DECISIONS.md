@@ -150,3 +150,8 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** `-AlmaLinuxISOPath` and `-DebianISOPath` default to `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso` in Downloads. Only when the parameter wasn't given, a missing customized ISO falls back to the stock file name there (the old default), with a warning; with neither, the VM is Invalid and the message leads with the customized ISO.
 - **Why:** Decided by the human (decision 3 of OZO-Lab-Customize-ISOs' linux-isos plan 1). Those ISOs install by themselves; a stock one doesn't.
 - **How (Pshelly):** each VM decides in `Validate()`, after the check for an existing VM, and warns only if the VM passed every check. So an AD-only run, a Skipped or Invalid VM, and a run whose host checks fail never warn.
+
+## D23: Rollback removes only the VM this run created (2026-12-10)
+
+- **Decision:** Just before New-VM, the script lists the VMs again and stops (Failed) if one has the lab name. Rollback removes nothing unless New-VM was called; then it removes the VM with the Id that New-VM returned. If New-VM failed, there's no Id, so it removes the VM with the name, unless more than one has it (RollbackFailed, nothing removed).
+- **Why:** A VM that appeared after validation (a second run, or a `-Confirm` prompt left waiting) was removed by rollback, even when this run had created nothing. Found by Contesta. Hyper-V allows duplicate names, so the Id is the only safe key.

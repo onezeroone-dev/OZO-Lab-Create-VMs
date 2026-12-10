@@ -343,8 +343,12 @@ Class OZOLabVM {
     [Int64] $MemoryBytes        = 0
     [Int64] $MinimumMemoryBytes = 0
     [Int64] $OSDiskBytes        = 0
+    # PROPERTIES: Hidden Booleans
+    Hidden [Boolean] $OwnsVM = $false
     # PROPERTIES: Hidden PSCustomObjects
     Hidden [PSCustomObject] $ozoLogger = $null
+    # PROPERTIES: Hidden Strings
+    Hidden [String] $VMId = ""
     # PROPERTIES: Hidden String Lists
     Hidden [System.Collections.Generic.List[String]] $OwnedFiles = @()
     # PROPERTIES: Strings
@@ -490,10 +494,13 @@ Class OZOLabVM {
         [String] $Step = $null
         # Try to create and configure the VM
         Try {
-            # Claim the OS disk path, then create the VM with its OS disk and network adapter
+            # Claim the VM's name, then the OS disk path; in that order, because a VM that appears may bring its own OS disk
             $Step = "create the VM and its OS disk"
+            $this.ClaimVM()
             $this.ClaimFile($this.OSDiskPath)
-            $null = New-VM -Name $this.VMName -Generation 2 -MemoryStartupBytes $this.MemoryBytes -SwitchName $this.HyperVSwitch -NewVHDPath $this.OSDiskPath -NewVHDSizeBytes $this.OSDiskBytes -ErrorAction Stop
+            # Record the VM as this run's, so rollback may remove it even if New-VM fails part-way; then create it with its OS disk and network adapter, and keep its Id, because names aren't unique
+            $this.OwnsVM = $true
+            $this.VMId = (New-VM -Name $this.VMName -Generation 2 -MemoryStartupBytes $this.MemoryBytes -SwitchName $this.HyperVSwitch -NewVHDPath $this.OSDiskPath -NewVHDSizeBytes $this.OSDiskBytes -ErrorAction Stop).Id
             # Set the processor count and the automatic start and stop actions; turn checkpoints and automatic checkpoints off, because the labs are rebuilt rather than rolled back
             $Step = "configure the VM"
             Set-VM -Name $this.VMName -ProcessorCount $this.ProcessorCount -AutomaticStartAction "Nothing" -AutomaticStopAction "ShutDown" -CheckpointType "Disabled" -AutomaticCheckpointsEnabled $false -ErrorAction Stop
@@ -565,6 +572,14 @@ Class OZOLabVM {
         # Value is false; return Off
         return "Off"
     }
+    # METHODS: ClaimVM method
+    Hidden [Void] ClaimVM() {
+        # Determine if a VM with this name appeared after validation
+        If (@(Get-VM -ErrorAction Stop | Where-Object {$_.Name -eq $this.VMName}).Count -gt 0) {
+            # VM appeared after validation; it is not this run's, so stop before creating anything
+            throw ("A VM named '" + $this.VMName + "' appeared after validation.")
+        }
+    }
     # METHODS: ClaimFile method
     Hidden [Void] ClaimFile([String]$Path) {
         # Determine if the file appeared after validation
@@ -579,10 +594,9 @@ Class OZOLabVM {
     Hidden [Void] RollBack() {
         # Try to remove the VM
         Try {
-            # Determine if the VM was created
-            If (@(Get-VM -ErrorAction Stop | Where-Object {$_.Name -eq $this.VMName}).Count -gt 0) {
-                # VM was created; remove it, which does not delete its VHDX files
-                Remove-VM -Name $this.VMName -Force -ErrorAction Stop
+            # Iterate over the VMs that this run created; remove each one, which does not delete its VHDX files
+            ForEach ($VM in $this.ExistingOwnedVMs()) {
+                Remove-VM -VM $VM -Force -ErrorAction Stop
             }
             # Success
         } Catch {
@@ -615,6 +629,30 @@ Class OZOLabVM {
             # Rollback did not complete; set RollbackFailed
             $this.Status = "RollbackFailed"
         }
+    }
+    # METHODS: ExistingOwnedVMs method
+    Hidden [Object[]] ExistingOwnedVMs() {
+        # Determine if this run never called New-VM
+        If ($this.OwnsVM -eq $false) {
+            # New-VM was never called; any VM with this name is not this run's
+            return @()
+        }
+        # List the VMs
+        [Object[]] $VMs = @(Get-VM -ErrorAction Stop)
+        # Determine if New-VM returned the VM's Id
+        If ([String]::IsNullOrEmpty($this.VMId) -eq $false) {
+            # New-VM returned the Id; return the VM that has it
+            return @($VMs | Where-Object {$_.Id -eq $this.VMId})
+        }
+        # New-VM failed, so there's no Id; it may still have created the VM, and no VM had this name just before, so find it by name
+        [Object[]] $NamedVMs = @($VMs | Where-Object {$_.Name -eq $this.VMName})
+        # Determine if more than one VM has this name
+        If ($NamedVMs.Count -gt 1) {
+            # More than one VM has this name; stop, because there's no way to tell which is this run's
+            throw ("more than one VM is named '" + $this.VMName + "'")
+        }
+        # Return
+        return $NamedVMs
     }
     # METHODS: ExistingOwnedFiles method
     Hidden [String[]] ExistingOwnedFiles() {

@@ -2,6 +2,18 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (Contesta's audit of D23: green and sound)
+
+- Agents: the consultant, Contesta.
+- 286/286 on 7 and 5.1, PSSA 0. Killed 13 of 13: C1-C9, C12-C15.
+
+## 2026-12-10 (Contesta's audit; rollback data-loss bug fixed)
+
+- Agents: the consultant, Contesta, Pshelly.
+- Contesta 2026-12-10, on 7: green but hollow in places at 271. Survived: E07 E08 I02 I03 I08 I11 I13 N01b N03 N04 V09 W07 W09 (fixed by this job); fine: W05 R14 I06 I07 I09 W06 P04. Killed only by call-count tripwires: V02 V03 V05 V07 R01 R02 R04 R05 R07 R13.
+- Pshelly: rollback no longer removes a VM it didn't create (D23); Contesta's seven test improvements added, plus five rollback tests per lab. 286/286 on 7 and 5.1.
+- Her 13 survivors now die. D23's mutants, all killed: O1 no ClaimVM, O2 ignore OwnsVM, O3 own before the check, O4 claim the file first, O5/O11 remove by name, O6 allow duplicates, O7 remove every VM, O8 `-Name`, O9/O10 own VM never removed, O12 wildcard name (survived until the New-VM-fails test gained an "Old" VM).
+
 ## 2026-12-10 (customized Linux ISOs by default; pins)
 
 - Agents: the consultant, Pshelly.

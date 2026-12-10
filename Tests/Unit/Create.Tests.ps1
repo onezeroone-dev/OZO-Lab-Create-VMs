@@ -37,8 +37,9 @@ BeforeAll {
             $AllExpected += "Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller)."
         }
         $AllExpected += $Expected
-        [String[]] $NextSteps = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -like "Next, start*" -or $_ -like "*install*from its ISO*" })
+        [String[]] $NextSteps = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -notmatch '^(Process starting \(.+\)\.|Process complete\.|OZO (AD|Linux) Lab [^:]+: (Created\. Created\.|Skipped\. VM already exists; skipping\.))$' })
         $NextSteps.Count | Should -Be $AllExpected.Count
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
         If ($AllExpected.Count -gt 0) {
             $NextSteps | Should -Be $AllExpected
         }
@@ -245,6 +246,12 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
             Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $script:First }
             Should -Invoke -CommandName New-VM -Times 1 -Exactly -ParameterFilter { $Name -eq $script:Second }
+            # The existing VM is left exactly as it was
+            (Get-OZOTestState).VMs.Name | Should -Be @($script:First, $script:Second)
+            Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+            ForEach ($Command in @("Set-VM", "Set-VMMemory", "Set-VMProcessor", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMNetworkAdapter", "Set-VMKeyProtector", "Enable-VMTPM", "Get-VMIntegrationService")) {
+                Should -Invoke -CommandName $Command -Times 0 -Exactly -ParameterFilter { $PesterBoundParameters.VMName -eq $script:First -or $PesterBoundParameters.Name -eq $script:First }
+            }
             Get-OZOTestLogMessage -Level Error | Should -BeNullOrEmpty
         }
         It "doesn't treat a VM whose name only starts with the lab VM name as the lab VM" {
@@ -370,6 +377,9 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             # Create an unrelated VHDX file that must survive the rollback
             $Unrelated = Join-Path -Path $script:Parameters.VHDXDir -ChildPath "Unrelated.vhdx"
             Set-Content -LiteralPath $Unrelated -Value "keep me"
+            # Create VMs that this run didn't create, which must survive too
+            $Others = @(($Target + " Old"), "OZO Unrelated VM")
+            ForEach ($Other in $Others) { (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Other }) }
             # Fail the step for the first VM only; determine the command, because some need parameter types removed
             If ($Command -eq "Set-VMFirmware") {
                 Mock -CommandName $Command -RemoveParameterType FirstBootDevice -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq $Target }
@@ -385,10 +395,11 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $First.Status | Should -Be "Failed"
             ($First.Messages -join " ") | Should -Match "Injected failure"
             ($First.Messages -join " ") | Should -Match "Rolled back"
-            Should -Invoke -CommandName Remove-VM -Times 1 -Exactly -ParameterFilter { $Name -eq $Target -and $Force.IsPresent }
+            Should -Invoke -CommandName Remove-VM -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.VM.Name -eq $Target -and $Force.IsPresent }
             @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter ($Target + "*")).Count | Should -Be 0
             Get-Content -LiteralPath $Unrelated | Should -Be "keep me"
-            (Get-OZOTestState).VMs.Name | Should -Not -Contain $Target
+            (Get-OZOTestState).VMs.Name | Should -Be ($Others + @($script:Second))
+            ForEach ($VM in $VMs) { Test-Path -LiteralPath $script:Parameters[$VM.ISOKey] | Should -BeTrue }
             ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match ([Regex]::Escape($Target + ": Failed"))
             # Check that the second VM is unaffected
             (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
@@ -408,6 +419,8 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
         }
         It "doesn't call Remove-VM when New-VM fails before creating the VM" {
             $Target = $script:First
+            # Another VM, whose name only starts with the target's, must survive
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = ($Target + " Old") })
             Mock -CommandName New-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
             (Get-Result -Results $Results -VMName $Target).Status | Should -Be "Failed"
@@ -415,7 +428,7 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
         }
         It "stops without claiming a VHDX file that appears after validation" {
             $Target = $script:First
-            # The OS disk is claimed before New-VM, so plant it while Get-VM is read during validation of the second VM; the first VM's New-VM then refuses
+            # The OS disk is claimed before New-VM, so plant it during the free-space check, which runs between validation and creation
             $Late = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
             Mock -CommandName Test-OZOPath -MockWith { $true }
             Mock -CommandName Get-PSDrive -MockWith { Set-Content -LiteralPath $Late -Value "not ours"; [PSCustomObject]@{ Name = $Name; Free = [Int64]500GB } }
@@ -426,10 +439,88 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             Get-Content -LiteralPath $Late | Should -Be "not ours"
             Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $Target }
         }
+        It "never removes a VM of the same name that appears after validation, <Case>" -ForEach @(
+            @{ Case = "with its VHDX file"; HasFile = $true }
+            @{ Case = "when New-VM then fails"; HasFile = $false }
+        ) {
+            $Target = $script:First
+            $Late = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
+            # Add the VM, and its VHDX file if it has one, during the free-space check, which runs between validation and creation
+            Mock -CommandName Get-PSDrive -MockWith {
+                If ($HasFile -eq $true) { Set-Content -LiteralPath $Late -Value "not ours" }
+                (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Target })
+                [PSCustomObject]@{ Name = $Name; Free = [Int64]500GB }
+            }
+            If ($HasFile -eq $false) {
+                Mock -CommandName New-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
+            }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            # The VM that appeared, and its file, survive
+            (Get-OZOTestState).VMs.Name | Should -Be @($Target, $script:Second)
+            Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+            If ($HasFile -eq $true) { Get-Content -LiteralPath $Late | Should -Be "not ours" }
+            # This run never tried to create a second VM of that name, and says why
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $Target }
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "Failed"
+            ($First.Messages -join " ") | Should -Match ([Regex]::Escape("A VM named '" + $Target + "' appeared after validation."))
+            (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
+        }
+        It "never deletes the VHDX file of a VM that appears just before this run claims the name" {
+            $Target = $script:First
+            $Late = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
+            $Calls = [System.Collections.Generic.List[Int32]]::new()
+            # Get-VM runs once per VM during validation, then as the first VM is created; add the VM and its VHDX file at that third call
+            Mock -CommandName Get-VM -MockWith {
+                $Calls.Add(1)
+                If ($Calls.Count -eq 3) {
+                    Set-Content -LiteralPath $Late -Value "not ours"
+                    (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Target; Id = [Guid]::NewGuid() })
+                }
+                (Get-OZOTestState).VMs.ToArray()
+            }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            (Get-Result -Results $Results -VMName $Target).Status | Should -Be "Failed"
+            Get-Content -LiteralPath $Late | Should -Be "not ours"
+            (Get-OZOTestState).VMs.Name | Should -Be @($Target, $script:Second)
+            Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+        }
+        It "removes only its own VM when another of the same name appears after New-VM" {
+            $Target = $script:First
+            # Record this run's VM, add the other one, then fail
+            Mock -CommandName Set-VMMemory -MockWith {
+                $OwnVM.Add((Get-OZOTestState).VMs[0])
+                (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Target })
+                Write-Error -Message "Injected failure"
+            } -ParameterFilter { $VMName -eq $Target }
+            $OwnVM = [System.Collections.Generic.List[Object]]::new()
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            (Get-Result -Results $Results -VMName $Target).Status | Should -Be "Failed"
+            $OwnVM.Count | Should -Be 1
+            Should -Invoke -CommandName Remove-VM -Times 1 -Exactly
+            (Get-OZOTestState).VMs.Name | Should -Be @($Target, $script:Second)
+            (Get-OZOTestState).VMs.Contains($OwnVM[0]) | Should -BeFalse
+        }
+        It "removes neither VM when New-VM fails and two have the name, so it can't tell which is its own" {
+            $Target = $script:First
+            $OSDisk = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
+            Mock -CommandName New-VM -MockWith {
+                $null = New-Item -ItemType File -Path $NewVHDPath -Force
+                ForEach ($Number in 1..2) { (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Target }) }
+                Write-Error -Message "Injected failure"
+            } -ParameterFilter { $Name -eq $Target }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "RollbackFailed"
+            ($First.Messages -join " ") | Should -Match ([Regex]::Escape("more than one VM is named '" + $Target + "'"))
+            Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+            (Get-OZOTestState).VMs.Name | Should -Be @($Target, $Target, $script:Second)
+            Test-Path -LiteralPath $OSDisk | Should -BeTrue
+        }
         It "reports RollbackFailed and leaves the files when the VM can't be removed" {
             $Target = $script:First
             Mock -CommandName Set-VMMemory -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq $Target }
-            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected removal failure" }
+            Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { Write-Error -Message "Injected removal failure" }
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
             $First = Get-Result -Results $Results -VMName $Target
             $First.Status | Should -Be "RollbackFailed"
@@ -560,7 +651,7 @@ Describe "Both labs in one run" {
         $Parameters = New-OZOTestEnvironment -Mode All
         Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
         If ($RemoveFails) {
-            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $Name -eq $Target }
+            Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.VM.Name -eq $Target }
         }
         $Results = @(& $script:ScriptUnderTest @Parameters)
         $LASTEXITCODE | Should -Be 1
@@ -638,7 +729,7 @@ Describe "Both labs in one run" {
             Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
         }
         If ($Failure -eq "RollbackFailed") {
-            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
+            Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.VM.Name -eq "OZO Linux Lab Debian" }
         }
         Invoke-LinuxNextStepCase -Mode $Mode -Existing $Existing -Failure $Failure -Expected $Expected
     }
@@ -672,7 +763,7 @@ Describe "Single lab unchanged" {
         $Parameters = New-OZOTestEnvironment -Mode $Mode
         Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $Name -eq $Target }
         If ($RemoveFails) {
-            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $Name -eq $Target }
+            Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.VM.Name -eq $Target }
         }
         $Results = @(& $script:ScriptUnderTest @Parameters)
         ($Results | Where-Object { $_.VMName -eq $Target }).Status | Should -Be $Status
@@ -712,7 +803,7 @@ Describe "Single lab unchanged" {
             Mock -CommandName Set-VM -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
         }
         If ($Failure -eq "RollbackFailed") {
-            Mock -CommandName Remove-VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.Name -eq "OZO Linux Lab Debian" }
+            Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { Write-Error -Message "Injected remove failure" } -ParameterFilter { $PesterBoundParameters.VM.Name -eq "OZO Linux Lab Debian" }
         }
         Invoke-LinuxNextStepCase -Mode $Mode -Existing $Existing -Failure $Failure -Expected $Expected
     }
@@ -761,6 +852,9 @@ Describe "Default Linux ISOs" {
             $Result = Get-Result -Results $Results -VMName $Pair[0]
             $Result.Status | Should -Be "Created"
             $Result.ISOPath | Should -Be (Join-Path -Path $script:Downloads -ChildPath $Pair[1])
+            $TargetVM = $Pair[0]
+            $CustomizedPath = Join-Path -Path $script:Downloads -ChildPath $Pair[1]
+            Should -Invoke -CommandName Add-VMDvdDrive -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.VMName -eq $TargetVM -and $PesterBoundParameters.Path -eq $CustomizedPath }
         }
         Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
     }
@@ -782,7 +876,7 @@ Describe "Default Linux ISOs" {
             $Warnings[$Index] | Should -Match ("^" + [Regex]::Escape($TargetVM + ":"))
             $Warnings[$Index] | Should -Match ([Regex]::Escape("customized ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[1]) + "'"))
             $Warnings[$Index] | Should -Match ([Regex]::Escape("stock ISO '" + $StockPath + "'"))
-            $Warnings[$Index] | Should -Match "by hand"
+            $Warnings[$Index] | Should -Match "it won't install by itself, so you enter the install options by hand"
             $Warnings[$Index] | Should -Match "ozo-lab-customize-isos"
             $Index++
         }
@@ -822,6 +916,46 @@ Describe "Default Linux ISOs" {
         # The other VM, whose path wasn't given, still falls back
         ($Results | Where-Object { $_.VMName -ne $TargetVM }).Status | Should -Be "Created"
         @(Get-OZOTestLogMessage -Level Warning).Count | Should -Be 1
+    }
+    It "uses a given -<ISOKey>, without a warning, even when Downloads has every ISO" -ForEach @(
+        @{ ISOKey = "AlmaLinuxISOPath"; TargetVM = "OZO Linux Lab AlmaLinux"; File = "AlmaLinux-10.3-x86_64-boot.iso" }
+        @{ ISOKey = "DebianISOPath"; TargetVM = "OZO Linux Lab Debian"; File = "debian-13.8.0-amd64-netinst.iso" }
+    ) {
+        Add-DownloadsISO -Name "OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso", "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        # Give a stock ISO in another folder, whose name has wildcard characters
+        $Folder = Join-Path -Path $TestDrive -ChildPath ("given [1] " + [Guid]::NewGuid().Guid)
+        $null = [System.IO.Directory]::CreateDirectory($Folder)
+        $Given = Join-Path -Path $Folder -ChildPath $File
+        [System.IO.File]::WriteAllText($Given, "iso")
+        $Parameters[$ISOKey] = $Given
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Created")
+        (Get-Result -Results $Results -VMName $TargetVM).ISOPath | Should -Be $Given
+        Should -Invoke -CommandName Add-VMDvdDrive -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.VMName -eq $TargetVM -and $PesterBoundParameters.Path -eq $Given }
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+    It "reports Invalid when a given -<ISOKey> is missing, even when Downloads has every ISO" -ForEach @(
+        @{ ISOKey = "AlmaLinuxISOPath"; TargetVM = "OZO Linux Lab AlmaLinux" }
+        @{ ISOKey = "DebianISOPath"; TargetVM = "OZO Linux Lab Debian" }
+    ) {
+        Add-DownloadsISO -Name "OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso", "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Parameters[$ISOKey] = Join-Path -Path $TestDrive -ChildPath "missing.iso"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Result = Get-Result -Results $Results -VMName $TargetVM
+        $Result.Status | Should -Be "Invalid"
+        $Result.Messages | Should -Be @("Cannot find the ISO '" + $Parameters[$ISOKey] + "'.")
+        Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $TargetVM }
+    }
+    It "-All: never gives an AD VM a Linux ISO when the AD ISOs are missing" {
+        Add-DownloadsISO -Name "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode "All"
+        Remove-Item -LiteralPath $Parameters.ServerISOPath, $Parameters.ClientISOPath
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Invalid", "Invalid", "Created", "Created")
+        $Results[0].Messages | Should -Be @("Cannot find the ISO '" + $Parameters.ServerISOPath + "'.")
+        $Results[1].Messages | Should -Be @("Cannot find the ISO '" + $Parameters.ClientISOPath + "'.")
     }
     It "doesn't warn about a stock ISO that was given" {
         $Parameters = New-OZOTestEnvironment -Mode "Linux"
