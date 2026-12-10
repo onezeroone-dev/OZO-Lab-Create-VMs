@@ -18,6 +18,6 @@ The VMs this script creates are for a disposable test lab. Some of their setting
 - **Lab VMs can reach your local network through NAT,** with the host's IP address, so treat them as untrusted, and don't rely on the host's address to protect anything on your LAN.
 - **The AlmaLinux VM has nested virtualization and MAC address spoofing on,** and Secure Boot is off on both Linux VMs.
 - **The domain controller's DHCP guard and router guard are off,** because it's the lab's DHCP server.
-- **The custom Active Directory ISOs erase the first disk without asking.** Boot them only in the lab VMs, never on a physical computer.
+- **The custom Active Directory ISOs and the customized Linux ISOs erase the first disk without asking.** Boot each one only in the lab VM it's made for, never on a physical computer.
 
 A way around one of these safeguards is still worth reporting: for example, a lab VM that can be reached from outside the host, or a script run that overwrites or deletes a file it didn't create.

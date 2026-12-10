@@ -174,7 +174,7 @@ Function Add-OZOTestMock {
         Mocks OZOLogger, OZOFiles, Dism, Get-PSDrive and every Hyper-V command with an in-memory fake Hyper-V.
         .DESCRIPTION
         Call it in a BeforeEach block. It resets $global:OZOTestState, which the mocks read and change:
-        FeatureState (the Hyper-V feature state), FeatureQueried, Switches (switch names), Writable (the Test-OZOPath result), FreeBytes (free space on the VHDX drive), VMs (the fake VMs) and Logger (the fake logger).
+        FeatureState (the Hyper-V feature state), FeatureQueried, Switches (switch names), Writable (the Test-OZOPath result), FreeBytes (free space on the VHDX drive), VMs (the fake VMs), Explorers (this session's fake explorer.exe processes, each with ExecutablePath, Sid and ReturnValue; none by default, so the desktop account is unknown and the running account's Downloads folder is used), Profiles (profile folders by SID) and Logger (the fake logger).
 
         New-VM and New-VHD create empty files at the VHDX paths, as the real commands do, so the tests can check which files rollback deletes. They throw instead if the path is outside the Pester TestDrive, so no test can create a file in a real folder. Remove-Item, Test-Path and the other file commands are real and work on the TestDrive.
         .EXAMPLE
@@ -194,12 +194,35 @@ Function Add-OZOTestMock {
         FreeBytes      = [Int64]500GB
         VMs            = [System.Collections.Generic.List[PSCustomObject]]::new()
         CallLog        = [System.Collections.Generic.List[String]]::new()
+        Explorers      = @()
+        Profiles       = @{}
         Logger         = (New-OZOTestLogger)
         TestDriveRoot  = ([System.IO.Path]::GetFullPath($TestDrive).TrimEnd("\") + "\")
     }
     # Mock the logger and the writability check
     Mock -CommandName New-OZOLogger -MockWith { $global:OZOTestState.Logger }
     Mock -CommandName Test-OZOPath -MockWith { $global:OZOTestState.Writable }
+    # Mock the CIM commands that find the desktop account, so no test reads the real one; a request that the fake doesn't know throws
+    Mock -CommandName Get-CimInstance -MockWith {
+        # Determine if the request is for this session's File Explorer processes, or for a profile
+        If ($ClassName -eq "Win32_Process" -and $Filter -eq ("Name='explorer.exe' AND SessionId=" + [System.Diagnostics.Process]::GetCurrentProcess().SessionId)) {
+            # Request is for the processes; return them
+            $global:OZOTestState.Explorers
+        } ElseIf ($ClassName -eq "Win32_UserProfile" -and $Filter -match "^SID='(.+)'$") {
+            # Request is for a profile; determine if it exists, and return it
+            If ($global:OZOTestState.Profiles.ContainsKey($Matches[1]) -eq $true) { [PSCustomObject]@{ LocalPath = $global:OZOTestState.Profiles[$Matches[1]] } }
+        } Else {
+            throw ("Fake Get-CimInstance doesn't know " + $ClassName + " with the filter " + $Filter)
+        }
+    }
+    Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith {
+        # Determine if the method is anything but the read-only GetOwnerSid
+        If ($MethodName -ne "GetOwnerSid") { throw ("Fake Invoke-CimMethod refused " + $MethodName) }
+        # Determine if -WhatIf is in effect and the call doesn't turn it off; like the real command, return nothing
+        If ($WhatIfPreference -eq $true -and ($PesterBoundParameters.ContainsKey("WhatIf") -eq $false -or $PesterBoundParameters["WhatIf"] -eq $true)) { return }
+        # Return the fake process's owner
+        [PSCustomObject]@{ Sid = $InputObject.Sid; ReturnValue = $InputObject.ReturnValue }
+    }
     # Mock the Hyper-V feature check and record that it was reached
     Mock -CommandName Get-WindowsOptionalFeature -MockWith {
         $global:OZOTestState.FeatureQueried = $true

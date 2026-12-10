@@ -46,18 +46,27 @@ Describe "Script file" {
         $script:Text | Should -Match '(?m)^Set-StrictMode -Version Latest'
     }
     It "passes -WhatIf:`$false to Test-OZOPath, because -WhatIf run with powershell.exe -File otherwise reaches the module function and the writability check fails" {
-        # A mock can't tell -WhatIf:$false from no -WhatIf, so check the call in the source
+        # The Test-OZOPath mock takes no notice of -WhatIf, so check the call in the source
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Node.GetCommandName() -eq "Test-OZOPath" }, $true))
         $Calls.Count | Should -Be 1
         $WhatIfArgument = $Calls[0].CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "WhatIf" }
         $WhatIfArgument.Argument.Extent.Text | Should -Be '$false'
     }
-    It "passes -ErrorAction Stop to every Hyper-V, Dism, PSDrive, Split-Path and Remove-Item call, so Try/Catch sees non-terminating errors" {
+    It "passes -WhatIf:`$false and -Confirm:`$false to Invoke-CimMethod, which otherwise returns nothing under -WhatIf, so the script would look in the wrong Downloads folder, and prompts under -Confirm" {
+        # The Invoke-CimMethod mock obeys -WhatIf, so the "under -WhatIf" test in Create.Tests.ps1 covers that half too, but no test reaches -Confirm; check both in the source
+        $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Node.GetCommandName() -eq "Invoke-CimMethod" }, $true))
+        $Calls.Count | Should -Be 1
+        ForEach ($Name in @("WhatIf", "Confirm")) {
+            $Argument = $Calls[0].CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq $Name }
+            $Argument.Argument.Extent.Text | Should -Be '$false' -Because $Name
+        }
+    }
+    It "passes -ErrorAction Stop to every Hyper-V, Dism, CIM, PSDrive, Split-Path and Remove-Item call, so Try/Catch sees non-terminating errors" {
         $HyperVCommands = @("Get-VM", "New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService", "Remove-VM", "Get-VMSwitch")
-        $Checked = @($HyperVCommands + @("Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
+        $Checked = @($HyperVCommands + @("Get-CimInstance", "Invoke-CimMethod", "Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Checked -contains $Node.GetCommandName() }, $true))
-        # Expect 24 calls: each listed command once, except Get-VM (validate, create and roll back) three times, and Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice
-        $Calls.Count | Should -Be 24
+        # Expect 27 calls: each listed command once, except Get-VM (validate, create and roll back) three times, and Get-CimInstance (processes and profiles), Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice
+        $Calls.Count | Should -Be 27
         ForEach ($Call in $Calls) {
             $ErrorAction = $Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "ErrorAction" }
             $Index = [Array]::IndexOf($Call.CommandElements, $ErrorAction)
@@ -137,15 +146,29 @@ Describe "Parameters and help" {
         (@($script:Command.ParameterSets | Where-Object { $_.Parameters.Name -contains $Name } | ForEach-Object { $_.Name } | Sort-Object) -join ",") | Should -Be $Sets
     }
     It "defaults <Name> to <Default>, keeping the old scripts' parameter names" -ForEach @(
-        @{ Name = "ClientISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso")' }
-        @{ Name = "ServerISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Server.iso")' }
-        @{ Name = "AlmaLinuxISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-AlmaLinux.iso")' }
-        @{ Name = "DebianISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-Debian.iso")' }
         @{ Name = "HyperVSwitch"; Default = '"OZO Lab NAT"' }
         @{ Name = "VHDXDir"; Default = '(Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")' }
     ) {
         $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
         $Parameter.DefaultValue.Extent.Text | Should -Be $Default
+    }
+    It "has no parameter default for <Name>, and its help gives the default folder and file names that the script uses" -ForEach @(
+        @{ Name = "ClientISOPath"; Files = @("OZO-AD-Lab-Windows-Client.iso") }
+        @{ Name = "ServerISOPath"; Files = @("OZO-AD-Lab-Windows-Server.iso") }
+        @{ Name = "AlmaLinuxISOPath"; Files = @("OZO-Linux-Lab-AlmaLinux.iso", "AlmaLinux-10.3-x86_64-boot.iso", "almalinux.iso") }
+        @{ Name = "DebianISOPath"; Files = @("OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso", "debian.iso") }
+    ) {
+        # The default depends on who is signed in to the desktop, so the Main class sets it; a default here would be a second, wrong answer
+        $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
+        $Parameter.DefaultValue | Should -BeNullOrEmpty
+        $HelpText = (($script:Help.parameters.parameter | Where-Object { $_.name -eq $Name }).description | Out-String) -replace '\s+', ' '
+        $HelpText | Should -Match ([Regex]::Escape("The default is " + $Files[0] + " in the Downloads folder of the account signed in to the desktop"))
+        $HelpText | Should -Not -Match "UserProfile"
+        # The same names, in the same order, are in the help and in the script's list of defaults
+        $Positions = @(ForEach ($File in $Files) { $HelpText.IndexOf($File, [System.StringComparison]::Ordinal) })
+        $Positions | Should -Not -Contain -1
+        $Positions | Should -Be @($Positions | Sort-Object)
+        $script:Text | Should -Match ([Regex]::Escape(($Name -replace 'ISOPath$', '') + ' = @("' + ($Files -join '","') + '")'))
     }
     It "has a synopsis, a description naming the OZO Lab NAT switch, examples for both labs, inputs, outputs, links to the repository and the prerequisites URL, and notes" {
         $script:Help.Synopsis | Should -Not -BeNullOrEmpty
@@ -266,7 +289,7 @@ Describe "Test seam" {
         $Parameters = New-OZOTestEnvironment -Mode Linux
         $VM = & {
             . $script:ScriptUnderTest @Parameters
-            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso"; FallbackISOPath = "" }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
+            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso"; FallbackISOPaths = @(); ISOProblem = "" }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
         }
         $VM.OSDiskPath | Should -Be "C:\VHDX\Example.vhdx"
         $VM.DataDiskPaths | Should -Be @("C:\VHDX\Example Data 1.vhdx", "C:\VHDX\Example Data 2.vhdx")

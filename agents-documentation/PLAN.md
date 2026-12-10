@@ -21,7 +21,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending · `[-]` dropped
 
 ## Merge into OZO Lab Create VMs (from 2026-12-05)
 
-Goal: one Gallery script, `ozo-lab-create-vms`, with mutually exclusive `-AD` and `-Linux` switches, replacing both earlier scripts (D10-D12). Release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`.
+Goal: one Gallery script, `ozo-lab-create-vms`, with `-AD` and `-Linux` switches, replacing both earlier scripts (D10-D12; with neither or both, it creates both labs, D21). Release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`.
 
 - [x] **M10: Seed and phase 1 reviews.** Repo seeded 2026-12-05; read-only reviews by Pshelly, Linny, Dinny, Commela, Lawra and Contesta, condensed in `~/Git/Orchestrator/claude/global-projects/ozo-lab/REWORK-PHASE1-REVIEW.md`. Baseline 102/102 (Contesta).
 - [x] **M11: Human decisions.** 2026-12-05 (D13-D16 and the global OVERVIEW.md).

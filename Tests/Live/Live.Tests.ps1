@@ -64,6 +64,8 @@ BeforeAll {
             VirtualTPM           = $true
             NetworkGuards        = $true
             ISOPath              = $script:LiveISOPath
+            FallbackISOPaths     = @()
+            ISOProblem           = ""
         }, "Linux", $script:LiveSwitch, $script:TestVHDXDir, $script:Logger)
     }
 }

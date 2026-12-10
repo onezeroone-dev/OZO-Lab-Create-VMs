@@ -33,6 +33,8 @@
 
     The VMs connect to the "OZO Lab NAT" switch from ozo-lab-implement-prerequisites. A host that only has the older "OZO AD Lab NAT" switch keeps using it; if both exist, the script stops and asks you to choose one with -HyperVSwitch.
 
+    For an ISO whose path you don't give, the script looks in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script; that's where ozo-lab-customize-isos saves the ISOs. If it can't tell who is signed in, or can't find that account's Downloads folder, it looks in the Downloads folder of the account running it. It looks only in the Downloads folder inside the account's profile folder, so if you moved yours, give the ISO paths. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so a VM whose ISO path you didn't give is Invalid, unless it already exists; a VM whose ISO path you gave isn't affected.
+
     Before it creates anything, the script checks that the Hyper-V feature is enabled, that the switch exists and that the VHDX folder is writable. For each VM, it then checks that the ISO exists and that none of the VM's VHDX files exist yet. A VM that already exists is skipped. If a step fails part-way, the script removes that VM and deletes only the VHDX files that this run created. It warns if the VHDX drive would have less than 50 GB free once every new disk grows to its full size.
 
     When it creates both labs, a problem with one lab's VMs (for example, a missing ISO) doesn't stop the other lab's VMs from being created. A problem with the host stops both.
@@ -43,13 +45,13 @@
     .PARAMETER Linux
     Creates the Linux lab VMs. Without -AD, it creates only these. With -AD, or with neither switch, the script creates both labs.
     .PARAMETER ClientISOPath
-    Specifies the path to the custom Windows client ISO. Used for the AD lab, so not with -Linux alone. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Client.iso.
+    Specifies the path to the custom Windows client ISO. Used for the AD lab, so not with -Linux alone. The default is OZO-AD-Lab-Windows-Client.iso in the Downloads folder of the account signed in to the desktop.
     .PARAMETER ServerISOPath
-    Specifies the path to the custom Windows Server ISO. Used for the AD lab, so not with -Linux alone. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Server.iso.
+    Specifies the path to the custom Windows Server ISO. Used for the AD lab, so not with -Linux alone. The default is OZO-AD-Lab-Windows-Server.iso in the Downloads folder of the account signed in to the desktop.
     .PARAMETER AlmaLinuxISOPath
-    Specifies the path to the AlmaLinux 10 installation ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\OZO-Linux-Lab-AlmaLinux.iso, the customized ISO that ozo-lab-customize-isos makes. If that file doesn't exist, the script uses the stock AlmaLinux-10.3-x86_64-boot.iso in the same folder, if it's there, and logs a warning. A path you give is used exactly, without that fallback.
+    Specifies the path to the AlmaLinux 10 installation ISO. Used for the Linux lab, so not with -AD alone. The default is OZO-Linux-Lab-AlmaLinux.iso in the Downloads folder of the account signed in to the desktop, the customized ISO that ozo-lab-customize-isos makes. If that file doesn't exist, the script uses the stock ISO in the same folder, named AlmaLinux-10.3-x86_64-boot.iso or almalinux.iso (in that order), if one is there, and logs a warning. A path you give is used exactly, without that fallback.
     .PARAMETER DebianISOPath
-    Specifies the path to the Debian 13 netinst ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\OZO-Linux-Lab-Debian.iso, the customized ISO that ozo-lab-customize-isos makes. If that file doesn't exist, the script uses the stock debian-13.8.0-amd64-netinst.iso in the same folder, if it's there, and logs a warning. A path you give is used exactly, without that fallback.
+    Specifies the path to the Debian 13 netinst ISO. Used for the Linux lab, so not with -AD alone. The default is OZO-Linux-Lab-Debian.iso in the Downloads folder of the account signed in to the desktop, the customized ISO that ozo-lab-customize-isos makes. If that file doesn't exist, the script uses the stock ISO in the same folder, named debian-13.8.0-amd64-netinst.iso or debian.iso (in that order), if one is there, and logs a warning. A path you give is used exactly, without that fallback.
     .PARAMETER HyperVSwitch
     Specifies the name of the Hyper-V switch to connect the VMs to. By default, the script uses "OZO Lab NAT", or an existing "OZO AD Lab NAT" if only that switch exists. A name you give is used exactly, without that fallback.
     .PARAMETER VHDXDir
@@ -60,10 +62,10 @@
     Prompts you for confirmation before creating each VM.
     .EXAMPLE
     ozo-lab-create-vms
-    Creates both labs (all four VMs) from the ISOs in your Downloads folder. If one ISO is missing, the other VMs are still created, and the script exits with 1.
+    Creates both labs (all four VMs) from the ISOs in the default Downloads folder. If one ISO is missing, the other VMs are still created, and the script exits with 1.
     .EXAMPLE
     ozo-lab-create-vms -AD
-    Creates the two AD lab VMs from the custom ISOs in your Downloads folder.
+    Creates the two AD lab VMs from the custom ISOs in the default Downloads folder.
     .EXAMPLE
     ozo-lab-create-vms -Linux
     Creates the two Linux lab VMs with the default ISO paths, switch and VHDX folder.
@@ -79,7 +81,7 @@
     .INPUTS
     None. You can't pipe objects to this script.
     .OUTPUTS
-    PSCustomObject. One OZOLabVMResult object per VM, with the properties VMName, Lab, Status, ProcessorCount, MemoryBytes, DynamicMemory, NestedVirtualization, SecureBoot, HyperVSwitch, ISOPath, OSDiskPath, DataDiskPaths and Messages. Status is Created, Skipped (the VM already exists), Invalid (a check failed, so nothing was created), Declined (-WhatIf, or the confirmation was declined), Failed (a step failed and the VM and its new files were removed) or RollbackFailed (a step failed and the clean-up didn't finish; see Messages).
+    PSCustomObject. One OZOLabVMResult object per VM, with the properties VMName, Lab, Status, ProcessorCount, MemoryBytes, DynamicMemory, NestedVirtualization, SecureBoot, HyperVSwitch, ISOPath, OSDiskPath, DataDiskPaths and Messages. Status is Created, Skipped (the VM already exists), Invalid (a check failed, so nothing was created), Declined (-WhatIf, or the confirmation was declined), Failed (a step failed, and whatever this run had created for the VM was removed) or RollbackFailed (a step failed and the clean-up didn't finish; see Messages).
     .LINK
     https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/README.md
     .LINK
@@ -96,10 +98,10 @@
 Param (
     [Parameter(Mandatory=$true,ParameterSetName="AD",HelpMessage="Creates the Active Directory lab VMs.")][Parameter(Mandatory=$true,ParameterSetName="Both",HelpMessage="Creates the Active Directory lab VMs.")][Switch]$AD,
     [Parameter(Mandatory=$true,ParameterSetName="Linux",HelpMessage="Creates the Linux lab VMs.")][Parameter(Mandatory=$true,ParameterSetName="Both",HelpMessage="Creates the Linux lab VMs.")][Switch]$Linux,
-    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows client ISO.")][ValidateNotNullOrEmpty()][String]$ClientISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows Server ISO.")][ValidateNotNullOrEmpty()][String]$ServerISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Server.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-AlmaLinux.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-Debian.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows client ISO.")][ValidateNotNullOrEmpty()][String]$ClientISOPath,
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows Server ISO.")][ValidateNotNullOrEmpty()][String]$ServerISOPath,
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath,
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath,
 
     [Parameter(Mandatory=$false,HelpMessage="Specifies the name of the Hyper-V switch to connect the VMs to.")][ValidateNotNullOrEmpty()][String]$HyperVSwitch = "OZO Lab NAT",
     [Parameter(Mandatory=$false,HelpMessage="Specifies the folder for the VHDX files.")][ValidateNotNullOrEmpty()][String]$VHDXDir = (Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")
@@ -136,7 +138,7 @@ Class Main {
         $this.Labs         = $Labs
         $this.HyperVSwitch = $HyperVSwitch
         $this.SwitchBound  = $SwitchBound
-        # Create a logger object and log a process start message
+        # Create a logger object
         $this.ozoLogger = (New-OZOLogger)
         # Set the lab noun for the start message
         [String] $LabNoun = "lab"
@@ -145,11 +147,14 @@ Class Main {
             # More than one lab; use the plural
             $LabNoun = "labs"
         }
+        # Log a process start message
         $this.ozoLogger.Write(("Process starting (" + ($Labs -join " and ") + " " + $LabNoun + ")."),"Information")
+        # Set the ISO paths; use the ones the operator gave, and a default for each of the others
+        [Hashtable] $ResolvedISOPaths = $this.ResolveISOPaths($Labs,$ISOPaths)
         # Iterate over the labs; each VM is validated on its own, so a lab whose ISO is missing doesn't stop the other lab
         ForEach ($Lab in $Labs) {
             # Iterate over the lab's build sheet; create a VM object for each definition
-            ForEach ($Definition in [OZOLabVM]::GetDefinitions($Lab,$ISOPaths)) {
+            ForEach ($Definition in [OZOLabVM]::GetDefinitions($Lab,$ResolvedISOPaths)) {
                 $this.ozoVMs.Add([OZOLabVM]::new($Definition,$Lab,$HyperVSwitch,$VHDXDir,$this.ozoLogger))
             }
         }
@@ -184,24 +189,176 @@ Class Main {
             $ozoVM.LogOutcome()
             $this.Results.Add($ozoVM.GetResult())
         }
-        # Determine if any AD VM was created; tell the operator the start order
+        # Determine if any AD VM was created
         If (@($this.ozoVMs | Where-Object {$_.Lab -eq "AD" -And $_.Status -eq "Created"}).Count -gt 0) {
             # AD VMs were created; log the start order
             $this.ozoLogger.Write("Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller).","Information")
         }
         # Get the names of the Linux VMs created in this run, in build-sheet order; the next step names only these
         [String[]] $CreatedLinuxVMNames = @($this.ozoVMs | Where-Object {$_.Lab -eq "Linux" -And $_.Status -eq "Created"} | ForEach-Object {[String]$_.VMName})
+        # Set the warning that ends the next step; it covers both kinds of ISO, because the operator may have given the path of either
+        [String] $LinuxISOWarning = " Caution: an ISO made by ozo-lab-customize-isos installs by itself after 60 seconds, and erases the VM's first disk (the OS disk, not the data disks) without asking. A stock ISO erases nothing until you enter the install options by hand."
         # Determine if more than one Linux VM was created
         If ($CreatedLinuxVMNames.Count -gt 1) {
             # More than one Linux VM was created; log the next step for each of them
-            $this.ozoLogger.Write(("Next, start '" + ($CreatedLinuxVMNames -join "' and '") + "' in either order, and install each one from its ISO at the VM's console."),"Information")
+            $this.ozoLogger.Write(("Next, start '" + ($CreatedLinuxVMNames -join "' and '") + "' in either order, and install each one from its ISO at the VM's console." + $LinuxISOWarning),"Information")
         # ElseIf determine if one Linux VM was created
         } ElseIf ($CreatedLinuxVMNames.Count -eq 1) {
             # One Linux VM was created; log the next step for that VM only
-            $this.ozoLogger.Write(("Next, start '" + $CreatedLinuxVMNames[0] + "' and install it from its ISO at the VM's console."),"Information")
+            $this.ozoLogger.Write(("Next, start '" + $CreatedLinuxVMNames[0] + "' and install it from its ISO at the VM's console." + $LinuxISOWarning),"Information")
         }
         # Log a process complete message
         $this.ozoLogger.Write("Process complete.","Information")
+    }
+    # METHODS: ResolveISOPaths method
+    Hidden [Hashtable] ResolveISOPaths([String[]]$Labs,[Hashtable]$GivenPaths) {
+        # Set the default file names of each lab's ISOs, in the order to look for them; for Linux, the customized ISO, then the stock ISO's original name, then the short name that ozo-lab-customize-isos uses
+        [Hashtable] $DefaultNames = @{
+            AD    = @{ Server = @("OZO-AD-Lab-Windows-Server.iso"); Client = @("OZO-AD-Lab-Windows-Client.iso") }
+            Linux = @{ AlmaLinux = @("OZO-Linux-Lab-AlmaLinux.iso","AlmaLinux-10.3-x86_64-boot.iso","almalinux.iso"); Debian = @("OZO-Linux-Lab-Debian.iso","debian-13.8.0-amd64-netinst.iso","debian.iso") }
+        }
+        # Start with the paths the operator gave, which are used exactly
+        [Hashtable] $ISOPaths = $GivenPaths.Clone()
+        # Set up the ISOs whose paths were not given
+        [Hashtable] $Missing = @{}
+        # Iterate over the labs to collect them
+        ForEach ($Lab in $Labs) {
+            # Iterate over the lab's ISOs
+            ForEach ($Key in $DefaultNames[$Lab].Keys) {
+                # Determine if the path was not given
+                If ($GivenPaths.ContainsKey($Key) -eq $false) {
+                    # Path was not given; it needs a default
+                    $Missing[$Key] = $DefaultNames[$Lab][$Key]
+                }
+            }
+        }
+        # Determine if every path was given
+        If ($Missing.Count -eq 0) {
+            # Every path was given; return without looking for a Downloads folder, so a problem with it can't affect the run
+            return $ISOPaths
+        }
+        # Find the Downloads folder
+        $Downloads = $this.FindDownloads()
+        # Iterate over the ISOs that need a default; set each one's path, fallback paths and problem (why the default can't be used, or an empty string)
+        ForEach ($Key in $Missing.Keys) {
+            [String[]] $Paths = @($Missing[$Key] | ForEach-Object {Join-Path -Path $Downloads.Directory -ChildPath $_})
+            $ISOPaths[$Key] = $Paths[0]
+            $ISOPaths[($Key + "Fallback")] = [String[]]@($Paths | Select-Object -Skip 1)
+            $ISOPaths[($Key + "Problem")] = ""
+            # Determine if the Downloads folder is unknown
+            If ([String]::IsNullOrEmpty($Downloads.Problem) -eq $false) {
+                # Downloads folder is unknown; say how to give this ISO's path instead
+                $ISOPaths[($Key + "Problem")] = ($Downloads.Problem + " Give the ISO's path with -" + $Key + "ISOPath; or close the File Explorer windows of every account but yours, or sign out and back in, and run this script again.")
+            }
+        }
+        # Return
+        return $ISOPaths
+    }
+    # METHODS: FindDownloads method
+    Hidden [PSCustomObject] FindDownloads() {
+        # Start with the running account's Downloads folder; the desktop may be signed in as another account, and its Downloads folder is where ozo-lab-customize-isos saves the ISOs
+        $Downloads = [PSCustomObject]@{ Directory = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads"); Problem = "" }
+        # Get the accounts the desktop is signed in as
+        [String[]] $DesktopSids = [Main]::GetDesktopSids()
+        # Determine if File Explorer runs as more than one account in this session
+        If ($DesktopSids.Count -gt 1) {
+            # File Explorer runs as several accounts; never guess which one's Downloads folder to use
+            $Downloads.Problem = ("Can't tell whose Downloads folder to look in for the ISO, because File Explorer runs as more than one account in this session: " + (@($DesktopSids | ForEach-Object {[Main]::GetAccountName($_) + " (" + $_ + ")"}) -join " and ") + ".")
+            # Return
+            return $Downloads
+        }
+        # Determine if the desktop account is unknown, or is the running account
+        If ($DesktopSids.Count -eq 0 -Or $DesktopSids[0] -eq [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
+            # Desktop account is unknown or is the running account; use the running account's Downloads folder
+            return $Downloads
+        }
+        # Desktop account is another account; get its name and Downloads folder
+        [String] $AccountName = [Main]::GetAccountName($DesktopSids[0])
+        [String] $Directory = [Main]::GetDownloadsDirectory($DesktopSids[0])
+        # Determine if its Downloads folder was found
+        If ([String]::IsNullOrEmpty($Directory) -eq $false) {
+            # Downloads folder was found; use it and log whose it is
+            $Downloads.Directory = $Directory
+            $this.ozoLogger.Write(("Looking for the ISOs in " + $Directory + ", the Downloads folder of " + $AccountName + ", who is signed in to this desktop."),"Information")
+        } Else {
+            # Downloads folder was not found; log a warning and keep the running account's
+            $this.ozoLogger.Write(("Unable to find the Downloads folder of " + $AccountName + ", who is signed in to this desktop, so looking for the ISOs in " + $Downloads.Directory + "."),"Warning")
+        }
+        # Return
+        return $Downloads
+    }
+    # METHODS: TestSidFormat static method
+    static [Boolean] TestSidFormat([String]$Sid) {
+        # Return whether the text is S-1- followed only by digits and hyphens, so it is safe in a CIM filter
+        return ($Sid -match '\AS-1-[0-9-]+\z')
+    }
+    # METHODS: GetDesktopSids static method
+    static [String[]] GetDesktopSids() {
+        # Set up the accounts found
+        [System.Collections.Generic.List[String]] $Sids = @()
+        # Try to read the owners of this session's File Explorer processes; the method matches ozo-lab-customize-isos, so that both scripts use the same Downloads folder
+        Try {
+            # Get this session's Id and the path of Windows' own File Explorer
+            [Int32] $SessionId = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+            [String] $ExplorerPath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe")
+            # Iterate over this session's explorer.exe processes
+            ForEach ($Explorer in @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='explorer.exe' AND SessionId=" + $SessionId) -ErrorAction Stop)) {
+                # Determine if the program is Windows' own, because a program named explorer.exe elsewhere must not pose as the desktop
+                If ([String]::Equals([String]$Explorer.ExecutablePath,$ExplorerPath,[System.StringComparison]::OrdinalIgnoreCase) -eq $true) {
+                    # Program is Windows' own; get its owner, with -WhatIf and -Confirm off, because this only reads, and -WhatIf must look in the same folder as a real run
+                    $Owner = Invoke-CimMethod -InputObject $Explorer -MethodName GetOwnerSid -WhatIf:$false -Confirm:$false -ErrorAction Stop
+                    # Determine if the owner could not be read
+                    If ($null -eq $Owner -Or [Int32]$Owner.ReturnValue -ne 0 -Or [Main]::TestSidFormat([String]$Owner.Sid) -eq $false) {
+                        # Owner could not be read; the desktop account is unknown
+                        return [String[]]@()
+                    }
+                    # Determine if this owner is new
+                    If ($Sids.Contains([String]$Owner.Sid) -eq $false) {
+                        # Owner is new; keep it
+                        $Sids.Add([String]$Owner.Sid)
+                    }
+                }
+            }
+            # Success
+        } Catch {
+            # Failure; the desktop account is unknown
+            return [String[]]@()
+        }
+        # Return
+        return $Sids.ToArray()
+    }
+    # METHODS: GetDownloadsDirectory static method
+    static [String] GetDownloadsDirectory([String]$Sid) {
+        # Try to find the account's profile; GetDesktopSids checked that the SID is safe in the filter
+        Try {
+            $UserProfiles = @(Get-CimInstance -ClassName Win32_UserProfile -Filter ("SID='" + $Sid + "'") -ErrorAction Stop)
+            # Success; determine if the profile has a folder
+            If ($UserProfiles.Count -gt 0 -And [String]::IsNullOrEmpty([String]$UserProfiles[0].LocalPath) -eq $false) {
+                # Profile has a folder; set its Downloads folder
+                [String] $Directory = (Join-Path -Path ([String]$UserProfiles[0].LocalPath) -ChildPath "Downloads" -ErrorAction Stop)
+                # Determine if the Downloads folder exists
+                If ((Test-Path -LiteralPath $Directory -PathType Container -ErrorAction Stop) -eq $true) {
+                    # Downloads folder exists; return it
+                    return $Directory
+                }
+            }
+        } Catch {
+            # Failure; return an empty string, and the caller warns
+            return ""
+        }
+        # Not found; return an empty string, and the caller warns
+        return ""
+    }
+    # METHODS: GetAccountName static method
+    static [String] GetAccountName([String]$Sid) {
+        # Try to translate the SID to an account name
+        Try {
+            # Success; return the account name
+            return ([System.Security.Principal.SecurityIdentifier]::new($Sid).Translate([System.Security.Principal.NTAccount]).Value)
+        } Catch {
+            # Failure; return the SID itself
+            return $Sid
+        }
     }
     # METHODS: ValidateEnvironment method
     Hidden [Boolean] ValidateEnvironment([String]$VHDXDir) {
@@ -352,14 +509,16 @@ Class OZOLabVM {
     # PROPERTIES: Hidden String Lists
     Hidden [System.Collections.Generic.List[String]] $OwnedFiles = @()
     # PROPERTIES: Strings
-    [String] $FallbackISOPath    = ""
     [String] $HyperVSwitch       = $null
     [String] $ISOPath            = $null
+    [String] $ISOProblem         = ""
     [String] $Lab                = $null
     [String] $OSDiskPath         = $null
     [String] $SecureBootTemplate = ""
     [String] $Status             = "Pending"
     [String] $VMName             = $null
+    # PROPERTIES: String Arrays
+    [String[]] $FallbackISOPaths = @()
     # PROPERTIES: String Lists
     [System.Collections.Generic.List[String]] $DataDiskPaths = @()
     [System.Collections.Generic.List[String]] $Messages      = @()
@@ -380,7 +539,8 @@ Class OZOLabVM {
         $this.VirtualTPM           = $Definition.VirtualTPM
         $this.NetworkGuards        = $Definition.NetworkGuards
         $this.ISOPath              = $Definition.ISOPath
-        $this.FallbackISOPath      = $Definition.FallbackISOPath
+        $this.ISOProblem           = $Definition.ISOProblem
+        $this.FallbackISOPaths     = @($Definition.FallbackISOPaths | Where-Object {[String]::IsNullOrEmpty($_) -eq $false})
         $this.Lab                  = $Lab
         $this.HyperVSwitch         = $HyperVSwitch
         $this.ozoLogger            = $Logger
@@ -397,14 +557,14 @@ Class OZOLabVM {
         If ($Lab -eq "AD") {
             # Lab is AD: dynamic memory with a 512 MB minimum, Secure Boot with the Windows template and a vTPM; the DC is the lab's DHCP server, so its adapter has no DHCP or router guard
             return @(
-                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"]; FallbackISOPath = "" }
-                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"]; FallbackISOPath = "" }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"]; FallbackISOPaths = @(); ISOProblem = $ISOPaths["ServerProblem"] }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"]; FallbackISOPaths = @(); ISOProblem = $ISOPaths["ClientProblem"] }
             )
         }
         # Lab is Linux: static memory, because nested hypervisors and the ZFS ARC both work badly with dynamic memory; Secure Boot off, because the distributions don't sign the OpenZFS kernel modules
         return @(
-            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"]; FallbackISOPath = $ISOPaths["AlmaLinuxFallback"] }
-            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"]; FallbackISOPath = $ISOPaths["DebianFallback"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"]; FallbackISOPaths = $ISOPaths["AlmaLinuxFallback"]; ISOProblem = $ISOPaths["AlmaLinuxProblem"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"]; FallbackISOPaths = $ISOPaths["DebianFallback"]; ISOProblem = $ISOPaths["DebianProblem"] }
         )
     }
     # METHODS: FullSizeBytes method
@@ -432,22 +592,29 @@ Class OZOLabVM {
             # Return
             return $false
         }
-        # Keep the customized ISO's path for the messages
+        # Keep the preferred ISO's path, which the fallback may replace; the messages name it
         [String] $CustomizedISOPath = $this.ISOPath
-        # Determine if the ISO does not exist
-        If ((Test-Path -LiteralPath $this.ISOPath -PathType Leaf) -eq $false) {
-            # ISO does not exist; determine if there is no fallback (an AD VM, or a path the operator gave)
-            If ([String]::IsNullOrEmpty($this.FallbackISOPath) -eq $true) {
-                # No fallback; mark the VM invalid
+        # Determine if the default ISO path can't be used
+        If ([String]::IsNullOrEmpty($this.ISOProblem) -eq $false) {
+            # Default ISO path can't be used; mark the VM invalid
+            $this.Messages.Add($this.ISOProblem)
+            $this.Status = "Invalid"
+        # ElseIf determine if the ISO does not exist
+        } ElseIf ((Test-Path -LiteralPath $this.ISOPath -PathType Leaf) -eq $false) {
+            # ISO does not exist; find the first fallback, a stock ISO, that exists
+            [String] $StockISOPath = [String]($this.FallbackISOPaths | Where-Object {(Test-Path -LiteralPath $_ -PathType Leaf) -eq $true} | Select-Object -First 1)
+            # Determine if there are no fallbacks (an AD VM, or a path the operator gave)
+            If ($this.FallbackISOPaths.Count -eq 0) {
+                # No fallbacks; mark the VM invalid
                 $this.Messages.Add(("Cannot find the ISO '" + $this.ISOPath + "'."))
                 $this.Status = "Invalid"
-            # ElseIf determine if the fallback, a stock ISO, exists
-            } ElseIf ((Test-Path -LiteralPath $this.FallbackISOPath -PathType Leaf) -eq $true) {
+            # ElseIf determine if a fallback exists
+            } ElseIf ([String]::IsNullOrEmpty($StockISOPath) -eq $false) {
                 # Fallback exists; use it
-                $this.ISOPath = $this.FallbackISOPath
+                $this.ISOPath = $StockISOPath
             } Else {
-                # Neither ISO exists; mark the VM invalid
-                $this.Messages.Add(("Cannot find the ISO '" + $this.ISOPath + "', which ozo-lab-customize-isos makes, or the stock ISO '" + $this.FallbackISOPath + "'."))
+                # No ISO exists; mark the VM invalid
+                $this.Messages.Add(("Cannot find the ISO '" + $this.ISOPath + "', which ozo-lab-customize-isos makes, or the stock ISO '" + ($this.FallbackISOPaths -join "' or '") + "'."))
                 $this.Status = "Invalid"
             }
         }
@@ -563,7 +730,6 @@ Class OZOLabVM {
     }
     # METHODS: OnOff static method
     static [String] OnOff([Boolean]$Value) {
-        # Return the Hyper-V On/Off value for a Boolean
         # Determine if the value is true
         If ($Value -eq $true) {
             # Value is true; return On
@@ -592,27 +758,40 @@ Class OZOLabVM {
     }
     # METHODS: RollBack method
     Hidden [Void] RollBack() {
+        # Set up what was removed, for the closing message
+        [System.Collections.Generic.List[String]] $Removed = @()
         # Try to remove the VM
         Try {
             # Iterate over the VMs that this run created; remove each one, which does not delete its VHDX files
             ForEach ($VM in $this.ExistingOwnedVMs()) {
                 Remove-VM -VM $VM -Force -ErrorAction Stop
+                $Removed.Add("the VM")
             }
             # Success
         } Catch {
             # Failure; leave the VHDX files, because the VM may still use them
-            $this.Messages.Add(("Unable to remove the VM (" + $_.Exception.Message + "); the VM and these VHDX files were left for manual clean-up: " + ($this.ExistingOwnedFiles() -join "; ")))
+            [String] $Left = "the VM was left for manual clean-up."
+            [String[]] $LeftFiles = $this.ExistingOwnedFiles()
+            # Determine if this run created any VHDX files
+            If ($LeftFiles.Count -gt 0) {
+                # Files were created; name them
+                $Left = ("the VM and these VHDX files were left for manual clean-up: " + ($LeftFiles -join "; "))
+            }
+            $this.Messages.Add(("Unable to remove the VM (" + $_.Exception.Message + "); " + $Left))
             $this.Status = "RollbackFailed"
             # Return
             return
         }
         # Control variable
         [Boolean] $Complete = $true
+        # Set the count of files deleted
+        [Int32] $DeletedCount = 0
         # Iterate over the files that this run created
         ForEach ($Path in $this.ExistingOwnedFiles()) {
             # Try to delete the file
             Try {
                 Remove-Item -LiteralPath $Path -Force -ErrorAction Stop
+                $DeletedCount++
                 # Success
             } Catch {
                 # Failure; record the file for manual clean-up
@@ -620,14 +799,29 @@ Class OZOLabVM {
                 $Complete = $false
             }
         }
-        # Determine if the rollback completed
-        If ($Complete -eq $true) {
-            # Rollback completed; set Failed, because the VM was not created
-            $this.Messages.Add("Rolled back: removed the VM and the VHDX files this run created.")
-            $this.Status = "Failed"
-        } Else {
+        # Determine if any files were deleted
+        If ($DeletedCount -gt 0) {
+            # Files were deleted; add them to what was removed
+            $Removed.Add("the VHDX files")
+        }
+        # Determine if the rollback did not complete
+        If ($Complete -eq $false) {
             # Rollback did not complete; set RollbackFailed
             $this.Status = "RollbackFailed"
+            # Determine if anything was removed
+            If ($Removed.Count -gt 0) {
+                # Something was removed; say what, because the other messages only name what is left
+                $this.Messages.Add(("Rolled back in part: removed " + (($Removed -join " and ") -replace "the VHDX files","some of the VHDX files") + " this run created."))
+            }
+        # ElseIf determine if anything was removed
+        } ElseIf ($Removed.Count -gt 0) {
+            # Rollback completed; set Failed, because the VM was not created
+            $this.Messages.Add(("Rolled back: removed " + ($Removed -join " and ") + " this run created."))
+            $this.Status = "Failed"
+        } Else {
+            # Nothing to remove; set Failed, because the VM was not created
+            $this.Messages.Add("Nothing to roll back: there was no VM or VHDX file from this run to remove.")
+            $this.Status = "Failed"
         }
     }
     # METHODS: ExistingOwnedVMs method
@@ -696,17 +890,15 @@ Class OZOLabVM {
 # MAIN
 # Determine if the script was run rather than dot-sourced; the tests dot-source it to load the classes without creating anything
 If ($MyInvocation.InvocationName -ne ".") {
-    # Collect the ISO paths for every lab
-    [Hashtable] $ISOPaths = @{ Client = $ClientISOPath; Server = $ServerISOPath; AlmaLinux = $AlmaLinuxISOPath; Debian = $DebianISOPath }
-    # Determine if the AlmaLinux ISO path was not given
-    If ($PSBoundParameters.ContainsKey("AlmaLinuxISOPath") -eq $false) {
-        # Path was not given; fall back to the stock ISO if the customized one doesn't exist
-        $ISOPaths["AlmaLinuxFallback"] = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso")
-    }
-    # Determine if the Debian ISO path was not given
-    If ($PSBoundParameters.ContainsKey("DebianISOPath") -eq $false) {
-        # Path was not given; fall back to the stock ISO if the customized one doesn't exist
-        $ISOPaths["DebianFallback"] = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso")
+    # Collect the ISO paths that were given; the Main class sets a default for each of the others
+    [Hashtable] $ISOPaths = @{}
+    # Iterate over the ISOs
+    ForEach ($Key in @("Client","Server","AlmaLinux","Debian")) {
+        # Determine if the ISO's path was given
+        If ($PSBoundParameters.ContainsKey($Key + "ISOPath") -eq $true) {
+            # Path was given; use it exactly
+            $ISOPaths[$Key] = $PSBoundParameters[($Key + "ISOPath")]
+        }
     }
     # Set the labs from the parameter set: neither switch (the All set) or both switches (the Both set) create both labs
     [String[]] $Labs = @("AD","Linux")

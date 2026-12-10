@@ -12,6 +12,8 @@ BeforeAll {
         Param ([Object[]]$Results, [String]$VMName)
         $Results | Where-Object { $_.VMName -eq $VMName }
     }
+    # The warning that ends every Linux next step, whole
+    $script:LinuxISOCaution = " Caution: an ISO made by ozo-lab-customize-isos installs by itself after 60 seconds, and erases the VM's first disk (the OS disk, not the data disks) without asking. A stock ISO erases nothing until you enter the install options by hand."
     # Invoke-LinuxNextStepCase function; runs one Linux next-step case (existing VMs skipped, Debian optionally failing) and checks every next-step message
     Function Invoke-LinuxNextStepCase {
         Param ([String]$Mode, [String[]]$Existing, [String]$Failure, [String[]]$Expected)
@@ -36,7 +38,7 @@ BeforeAll {
         If ($Mode -eq "All") {
             $AllExpected += "Next, start 'OZO AD Lab Windows AD Domain Controller', then 'OZO AD Lab Windows Client' (or both together; the client waits up to 45 minutes for the domain controller)."
         }
-        $AllExpected += $Expected
+        ForEach ($Text in $Expected) { $AllExpected += ($Text + $script:LinuxISOCaution) }
         [String[]] $NextSteps = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -notmatch '^(Process starting \(.+\)\.|Process complete\.|OZO (AD|Linux) Lab [^:]+: (Created\. Created\.|Skipped\. VM already exists; skipping\.))$' })
         $NextSteps.Count | Should -Be $AllExpected.Count
         Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
@@ -394,7 +396,7 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $First = Get-Result -Results $Results -VMName $Target
             $First.Status | Should -Be "Failed"
             ($First.Messages -join " ") | Should -Match "Injected failure"
-            ($First.Messages -join " ") | Should -Match "Rolled back"
+            $First.Messages[-1] | Should -BeExactly "Rolled back: removed the VM and the VHDX files this run created."
             Should -Invoke -CommandName Remove-VM -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.VM.Name -eq $Target -and $Force.IsPresent }
             @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter ($Target + "*")).Count | Should -Be 0
             Get-Content -LiteralPath $Unrelated | Should -Be "keep me"
@@ -425,6 +427,40 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $Results = @(& $script:ScriptUnderTest @script:Parameters)
             (Get-Result -Results $Results -VMName $Target).Status | Should -Be "Failed"
             Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Messages[-1] | Should -BeExactly "Nothing to roll back: there was no VM or VHDX file from this run to remove."
+        }
+        It "says what it removed when New-VM fails after creating only <Case>" -ForEach @(
+            @{ Case = "the VM"; MakesVM = $true; Expected = "Rolled back: removed the VM this run created." }
+            @{ Case = "the OS disk"; MakesVM = $false; Expected = "Rolled back: removed the VHDX files this run created." }
+        ) {
+            $Target = $script:First
+            Mock -CommandName New-VM -MockWith {
+                If ($MakesVM -eq $true) {
+                    (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Name })
+                } Else {
+                    $null = New-Item -ItemType File -Path $NewVHDPath -Force
+                }
+                Write-Error -Message "Injected failure"
+            } -ParameterFilter { $Name -eq $Target }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "Failed"
+            $First.Messages[-1] | Should -BeExactly $Expected
+            Should -Invoke -CommandName Remove-VM -Times ([Int32]$MakesVM) -Exactly
+            @(Get-ChildItem -LiteralPath $script:Parameters.VHDXDir -Filter ($Target + "*")).Count | Should -Be 0
+        }
+        It "doesn't mention VHDX files when the VM can't be removed and there are none" {
+            $Target = $script:First
+            Mock -CommandName New-VM -MockWith {
+                (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = $Name })
+                Write-Error -Message "Injected failure"
+            } -ParameterFilter { $Name -eq $Target }
+            Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { throw "Injected removal failure" }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "RollbackFailed"
+            $First.Messages[-1] | Should -BeExactly "Unable to remove the VM (Injected removal failure); the VM was left for manual clean-up."
         }
         It "stops without claiming a VHDX file that appears after validation" {
             $Target = $script:First
@@ -436,6 +472,7 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $First = Get-Result -Results $Results -VMName $Target
             $First.Status | Should -Be "Failed"
             ($First.Messages -join " ") | Should -Match "appeared after validation"
+            $First.Messages[-1] | Should -BeExactly "Nothing to roll back: there was no VM or VHDX file from this run to remove."
             Get-Content -LiteralPath $Late | Should -Be "not ours"
             Should -Invoke -CommandName New-VM -Times 0 -Exactly -ParameterFilter { $Name -eq $Target }
         }
@@ -464,6 +501,7 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $First = Get-Result -Results $Results -VMName $Target
             $First.Status | Should -Be "Failed"
             ($First.Messages -join " ") | Should -Match ([Regex]::Escape("A VM named '" + $Target + "' appeared after validation."))
+            $First.Messages[-1] | Should -BeExactly "Nothing to roll back: there was no VM or VHDX file from this run to remove."
             (Get-Result -Results $Results -VMName $script:Second).Status | Should -Be "Created"
         }
         It "never deletes the VHDX file of a VM that appears just before this run claims the name" {
@@ -501,6 +539,32 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             (Get-OZOTestState).VMs.Name | Should -Be @($Target, $script:Second)
             (Get-OZOTestState).VMs.Contains($OwnVM[0]) | Should -BeFalse
         }
+        It "removes only its own VHDX files when its VM has gone and another has taken the name" {
+            $Target = $script:First
+            $OSDisk = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
+            $OwnVM = [System.Collections.Generic.List[Object]]::new()
+            $DiskSeen = [System.Collections.Generic.List[Boolean]]::new()
+            $OtherVM = [PSCustomObject]@{ Name = $Target; Id = [Guid]::NewGuid() }
+            # Take this run's VM away, add the other one, then fail
+            Mock -CommandName Set-VMMemory -MockWith {
+                $OwnVM.Add((Get-OZOTestState).VMs[0])
+                $DiskSeen.Add((Test-Path -LiteralPath $OSDisk))
+                (Get-OZOTestState).VMs.RemoveAt(0)
+                (Get-OZOTestState).VMs.Add($OtherVM)
+                Write-Error -Message "Injected failure"
+            } -ParameterFilter { $VMName -eq $Target }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            # Prove the case set up what it claims: the VM taken away was this run's, and its OS disk existed
+            $OwnVM.Name | Should -Be @($Target)
+            $DiskSeen | Should -Be @($true)
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "Failed"
+            $First.Messages[-1] | Should -BeExactly "Rolled back: removed the VHDX files this run created."
+            Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+            (Get-OZOTestState).VMs.Name | Should -Be @($Target, $script:Second)
+            (Get-OZOTestState).VMs.Contains($OtherVM) | Should -BeTrue
+            Test-Path -LiteralPath $OSDisk | Should -BeFalse
+        }
         It "removes neither VM when New-VM fails and two have the name, so it can't tell which is its own" {
             $Target = $script:First
             $OSDisk = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
@@ -525,6 +589,8 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $First = Get-Result -Results $Results -VMName $Target
             $First.Status | Should -Be "RollbackFailed"
             ($First.Messages -join " ") | Should -Match "Injected removal failure"
+            ($First.Messages -join " ") | Should -Match "the VM and these VHDX files were left for manual clean-up: "
+            ($First.Messages -join " ") | Should -Not -Match "Rolled back|Nothing to roll back"
             ($First.Messages -join " ") | Should -Match ([Regex]::Escape($Target + ".vhdx"))
             Test-Path -LiteralPath (Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")) | Should -BeTrue
             ((Get-OZOTestLogMessage -Level Error) -join " ") | Should -Match ([Regex]::Escape($Target + ": RollbackFailed"))
@@ -538,7 +604,26 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $First = Get-Result -Results $Results -VMName $Target
             $First.Status | Should -Be "RollbackFailed"
             ($First.Messages -join " ") | Should -Match "Injected delete failure"
+            # The VM was removed, but none of its files were
+            $First.Messages[-1] | Should -BeExactly "Rolled back in part: removed the VM this run created."
             Should -Invoke -CommandName Remove-VM -Times 1 -Exactly
+        }
+        It "doesn't say it rolled anything back when New-VM creates only the OS disk and that can't be deleted" {
+            $Target = $script:First
+            $OSDisk = Join-Path -Path $script:Parameters.VHDXDir -ChildPath ($Target + ".vhdx")
+            Mock -CommandName New-VM -MockWith {
+                $null = New-Item -ItemType File -Path $NewVHDPath -Force
+                Write-Error -Message "Injected failure"
+            } -ParameterFilter { $Name -eq $Target }
+            Mock -CommandName Remove-Item -MockWith { Write-Error -Message "Injected delete failure" }
+            $Results = @(& $script:ScriptUnderTest @script:Parameters)
+            $First = Get-Result -Results $Results -VMName $Target
+            $First.Status | Should -Be "RollbackFailed"
+            ($First.Messages -join " ") | Should -Match "Injected failure"
+            $First.Messages[-1] | Should -BeExactly ("Unable to delete '" + $OSDisk + "' (Injected delete failure); delete it manually.")
+            ($First.Messages -join " ") | Should -Not -Match "Rolled back"
+            Should -Invoke -CommandName Remove-VM -Times 0 -Exactly
+            Test-Path -LiteralPath $OSDisk | Should -BeTrue
         }
     }
 
@@ -601,6 +686,17 @@ Describe "Lab-specific behaviour" {
         ($Results | Where-Object { $_.VMName -eq "OZO Linux Lab AlmaLinux" }).Status | Should -Be "Failed"
         Should -Invoke -CommandName New-VHD -Times 2 -Exactly -ParameterFilter { $Path -like "*AlmaLinux Data*" -and $Path -notlike "*Data 3.vhdx" }
         @(Get-ChildItem -LiteralPath $Parameters.VHDXDir -Filter "*AlmaLinux*").Count | Should -Be 0
+    }
+    It "Linux: says the rollback was partial when only some VHDX files can be deleted" {
+        $Parameters = New-OZOTestEnvironment -Mode Linux
+        Mock -CommandName Add-VMDvdDrive -MockWith { Write-Error -Message "Injected failure" } -ParameterFilter { $VMName -eq "OZO Linux Lab AlmaLinux" }
+        Mock -CommandName Remove-Item -MockWith { [System.IO.File]::Delete("$LiteralPath") }
+        Mock -CommandName Remove-Item -MockWith { throw "Injected delete failure" } -ParameterFilter { "$LiteralPath" -like "*AlmaLinux Data 2.vhdx" }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Alma = $Results | Where-Object { $_.VMName -eq "OZO Linux Lab AlmaLinux" }
+        $Alma.Status | Should -Be "RollbackFailed"
+        $Alma.Messages[-1] | Should -BeExactly "Rolled back in part: removed the VM and some of the VHDX files this run created."
+        @(Get-ChildItem -LiteralPath $Parameters.VHDXDir -Filter "*AlmaLinux*").Name | Should -Be @("OZO Linux Lab AlmaLinux Data 2.vhdx")
     }
     It "Linux: stops without claiming a data disk that appears after validation" {
         $Parameters = New-OZOTestEnvironment -Mode Linux
@@ -789,6 +885,8 @@ Describe "Single lab unchanged" {
         $Messages = (Get-OZOTestLogMessage) -join " "
         $Messages | Should -Match ([Regex]::Escape("Process starting (" + $Mode + " lab)."))
         $Messages | Should -Not -Match ([Regex]::Escape($Other))
+        # Only the Linux lab's next step warns about ISOs that install by themselves
+        ($Messages -match "installs by itself after 60 seconds") | Should -Be ($Mode -eq "Linux")
     }
     It "-<Mode>: names only the Linux VMs created in this run in the Linux next step, when <Case>" -ForEach @(
         @{ Mode = "Linux"; Case = "both are created"; Existing = @(); Failure = "None"; Expected = @("Next, start 'OZO Linux Lab AlmaLinux' and 'OZO Linux Lab Debian' in either order, and install each one from its ISO at the VM's console.") }
@@ -890,15 +988,73 @@ Describe "Default Linux ISOs" {
         $Warnings.Count | Should -Be 1
         $Warnings[0] | Should -Match "^OZO Linux Lab Debian:"
     }
+    It "uses <Expected>, with <Warnings> warning(s), when Downloads has <Present>" -ForEach @(
+        @{ TargetVM = "OZO Linux Lab AlmaLinux"; Present = @("almalinux.iso"); Expected = "almalinux.iso"; Warnings = 1 }
+        @{ TargetVM = "OZO Linux Lab AlmaLinux"; Present = @("almalinux.iso", "AlmaLinux-10.3-x86_64-boot.iso"); Expected = "AlmaLinux-10.3-x86_64-boot.iso"; Warnings = 1 }
+        @{ TargetVM = "OZO Linux Lab AlmaLinux"; Present = @("almalinux.iso", "OZO-Linux-Lab-AlmaLinux.iso"); Expected = "OZO-Linux-Lab-AlmaLinux.iso"; Warnings = 0 }
+        @{ TargetVM = "OZO Linux Lab Debian"; Present = @("debian.iso"); Expected = "debian.iso"; Warnings = 1 }
+        @{ TargetVM = "OZO Linux Lab Debian"; Present = @("debian.iso", "debian-13.8.0-amd64-netinst.iso"); Expected = "debian-13.8.0-amd64-netinst.iso"; Warnings = 1 }
+        @{ TargetVM = "OZO Linux Lab Debian"; Present = @("debian.iso", "OZO-Linux-Lab-Debian.iso"); Expected = "OZO-Linux-Lab-Debian.iso"; Warnings = 0 }
+    ) {
+        Add-DownloadsISO -Name $Present
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $ExpectedPath = Join-Path -Path $script:Downloads -ChildPath $Expected
+        $Result = Get-Result -Results $Results -VMName $TargetVM
+        $Result.Status | Should -Be "Created"
+        $Result.ISOPath | Should -Be $ExpectedPath
+        Should -Invoke -CommandName Add-VMDvdDrive -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.VMName -eq $TargetVM -and $PesterBoundParameters.Path -eq $ExpectedPath }
+        $Logged = @(Get-OZOTestLogMessage -Level Warning)
+        $Logged.Count | Should -Be $Warnings
+        # The warning names the stock ISO that is used
+        If ($Warnings -gt 0) {
+            $Logged[0] | Should -Match ([Regex]::Escape("so using the stock ISO '" + $ExpectedPath + "'."))
+        }
+        # The other VM, which has no ISO, never gets this one
+        ($Results | Where-Object { $_.VMName -ne $TargetVM }).Status | Should -Be "Invalid"
+    }
+    It "never takes a folder for an ISO: <TargetVM> is <Status> when <AsFolder> is a folder and <AsFile> a file" -ForEach @(
+        @{ TargetVM = "OZO Linux Lab AlmaLinux"; AsFolder = "almalinux.iso"; AsFile = "nothing"; Status = "Invalid"; Expected = "OZO-Linux-Lab-AlmaLinux.iso" }
+        @{ TargetVM = "OZO Linux Lab AlmaLinux"; AsFolder = "AlmaLinux-10.3-x86_64-boot.iso"; AsFile = "almalinux.iso"; Status = "Created"; Expected = "almalinux.iso" }
+        @{ TargetVM = "OZO Linux Lab AlmaLinux"; AsFolder = "OZO-Linux-Lab-AlmaLinux.iso"; AsFile = "almalinux.iso"; Status = "Created"; Expected = "almalinux.iso" }
+        @{ TargetVM = "OZO Linux Lab Debian"; AsFolder = "debian.iso"; AsFile = "nothing"; Status = "Invalid"; Expected = "OZO-Linux-Lab-Debian.iso" }
+        @{ TargetVM = "OZO Linux Lab Debian"; AsFolder = "debian-13.8.0-amd64-netinst.iso"; AsFile = "debian.iso"; Status = "Created"; Expected = "debian.iso" }
+    ) {
+        $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::Combine($script:Downloads, $AsFolder))
+        If ($AsFile -ne "nothing") { Add-DownloadsISO -Name $AsFile }
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Result = Get-Result -Results $Results -VMName $TargetVM
+        $Result.Status | Should -Be $Status
+        $Result.ISOPath | Should -Be (Join-Path -Path $script:Downloads -ChildPath $Expected)
+        If ($Status -eq "Invalid") {
+            $Result.Messages.Count | Should -Be 1
+            $Result.Messages[0] | Should -Match ("^" + [Regex]::Escape("Cannot find the ISO '" + $Result.ISOPath + "'"))
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly
+        }
+        @(Get-OZOTestLogMessage -Level Warning).Count | Should -Be ([Int32]($Status -eq "Created"))
+    }
+    It "never uses a short name for a given -<ISOKey>" -ForEach @(
+        @{ ISOKey = "AlmaLinuxISOPath"; TargetVM = "OZO Linux Lab AlmaLinux" }
+        @{ ISOKey = "DebianISOPath"; TargetVM = "OZO Linux Lab Debian" }
+    ) {
+        Add-DownloadsISO -Name "almalinux.iso", "debian.iso"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Parameters[$ISOKey] = Join-Path -Path $script:Downloads -ChildPath "missing.iso"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Result = Get-Result -Results $Results -VMName $TargetVM
+        $Result.Status | Should -Be "Invalid"
+        $Result.Messages | Should -Be @("Cannot find the ISO '" + $Parameters[$ISOKey] + "'.")
+    }
     It "reports Invalid, leading with the customized ISO, when neither ISO exists" {
         $Parameters = Get-LinuxParameter -Mode "Linux"
         $Results = @(& $script:ScriptUnderTest @Parameters)
         $LASTEXITCODE | Should -Be 1
-        ForEach ($Case in @(@("OZO Linux Lab AlmaLinux", "OZO-Linux-Lab-AlmaLinux.iso", "AlmaLinux-10.3-x86_64-boot.iso"), @("OZO Linux Lab Debian", "OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso"))) {
+        ForEach ($Case in @(@("OZO Linux Lab AlmaLinux", "OZO-Linux-Lab-AlmaLinux.iso", "AlmaLinux-10.3-x86_64-boot.iso", "almalinux.iso"), @("OZO Linux Lab Debian", "OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso", "debian.iso"))) {
             $Result = Get-Result -Results $Results -VMName $Case[0]
             $Result.Status | Should -Be "Invalid"
             $Result.ISOPath | Should -Be (Join-Path -Path $script:Downloads -ChildPath $Case[1])
-            ($Result.Messages -join " ") | Should -Be ("Cannot find the ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[1]) + "', which ozo-lab-customize-isos makes, or the stock ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[2]) + "'.")
+            ($Result.Messages -join " ") | Should -Be ("Cannot find the ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[1]) + "', which ozo-lab-customize-isos makes, or the stock ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[2]) + "' or '" + (Join-Path -Path $script:Downloads -ChildPath $Case[3]) + "'.")
         }
         Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
     }
@@ -995,5 +1151,205 @@ Describe "Default Linux ISOs" {
         $Results = @(& $script:ScriptUnderTest @Parameters)
         $Results.Status | Should -Be @("Invalid", "Invalid")
         Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+}
+
+Describe "Desktop account's Downloads" {
+    BeforeEach {
+        Add-OZOTestMock
+        $global:LASTEXITCODE = -1
+        # Point the running account's profile at one TestDrive folder and the fake desktop account's at another, whose name has wildcard characters; the SIDs belong to no real account, so each is its own name
+        $script:SavedUserProfile = $Env:UserProfile
+        $Root = Join-Path -Path $TestDrive -ChildPath ([Guid]::NewGuid().Guid)
+        $Env:UserProfile = Join-Path -Path $Root -ChildPath "running"
+        $script:RunningDownloads = Join-Path -Path $Env:UserProfile -ChildPath "Downloads"
+        $script:DesktopProfile = Join-Path -Path $Root -ChildPath "desk [1] top"
+        $script:DesktopDownloads = Join-Path -Path $script:DesktopProfile -ChildPath "Downloads"
+        $script:ISONames = @("OZO-AD-Lab-Windows-Server.iso", "OZO-AD-Lab-Windows-Client.iso", "OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso")
+        # Put every ISO in both folders, so a result's path shows which folder was used
+        ForEach ($Folder in @($script:RunningDownloads, $script:DesktopDownloads)) {
+            $null = [System.IO.Directory]::CreateDirectory($Folder)
+            ForEach ($ISOName in $script:ISONames) { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Folder, $ISOName), "iso") }
+        }
+        $script:DesktopSid = "S-1-5-21-1-2-3-1001"
+        $script:OtherSid = "S-1-5-21-1-2-3-1002"
+        (Get-OZOTestState).Profiles[$script:DesktopSid] = $script:DesktopProfile
+        # Get-DefaultParameter function; returns the parameters for a mode without the ISO paths, so their defaults apply
+        Function Get-DefaultParameter {
+            Param ([String]$Mode)
+            $Parameters = New-OZOTestEnvironment -Mode $Mode
+            ForEach ($Key in @("ClientISOPath", "ServerISOPath", "AlmaLinuxISOPath", "DebianISOPath")) { $Parameters.Remove($Key) }
+            $Parameters
+        }
+        # Add-FakeExplorer function; adds a fake File Explorer process for each owner; Windows reports its path as "C:\WINDOWS\Explorer.EXE", so the default has the same capitals
+        Function Add-FakeExplorer {
+            Param ([String[]]$Sid, [String]$Program = "Explorer.EXE", [Int32]$ReturnValue = 0)
+            (Get-OZOTestState).Explorers += @(ForEach ($Owner in $Sid) { [PSCustomObject]@{ ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath $Program); Sid = $Owner; ReturnValue = $ReturnValue } })
+        }
+    }
+    AfterEach {
+        $Env:UserProfile = $script:SavedUserProfile
+    }
+    It "looks in the desktop account's Downloads for all four ISOs, and says so once, <Case>" -ForEach @(
+        @{ Case = "with no switch"; Mode = "All"; Extra = @{}; Status = "Created"; Copies = 1 }
+        @{ Case = "with both switches"; Mode = "Both"; Extra = @{}; Status = "Created"; Copies = 1 }
+        @{ Case = "under -WhatIf"; Mode = "All"; Extra = @{ WhatIf = $true }; Status = "Declined"; Copies = 1 }
+        @{ Case = "with two File Explorer processes of that account"; Mode = "All"; Extra = @{}; Status = "Created"; Copies = 2 }
+    ) {
+        Add-FakeExplorer -Sid (@($script:DesktopSid) * $Copies)
+        $Parameters = Get-DefaultParameter -Mode $Mode
+        $Results = @(& $script:ScriptUnderTest @Parameters @Extra)
+        $LASTEXITCODE | Should -Be 0
+        $Results.Status | Should -Be (@($Status) * 4)
+        $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { [System.IO.Path]::Combine($script:DesktopDownloads, $_) })
+        $Notes = @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -match "Downloads" })
+        $Notes | Should -Be @("Looking for the ISOs in " + $script:DesktopDownloads + ", the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop.")
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+    It "looks for the stock ISOs in the desktop account's Downloads, not the running account's" {
+        Add-FakeExplorer -Sid $script:DesktopSid
+        ForEach ($File in $script:ISONames[2, 3]) { [System.IO.File]::Delete([System.IO.Path]::Combine($script:DesktopDownloads, $File)) }
+        [System.IO.File]::WriteAllText([System.IO.Path]::Combine($script:DesktopDownloads, "almalinux.iso"), "iso")
+        $Parameters = Get-DefaultParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Invalid")
+        $Results[0].ISOPath | Should -Be ([System.IO.Path]::Combine($script:DesktopDownloads, "almalinux.iso"))
+        ($Results[1].Messages -join " ") | Should -Match ([Regex]::Escape("Cannot find the ISO '" + [System.IO.Path]::Combine($script:DesktopDownloads, "OZO-Linux-Lab-Debian.iso") + "'"))
+    }
+    It "looks in the running account's Downloads, without a message, when <Case>" -ForEach @(
+        @{ Case = "the same account is signed in"; OwnerSid = "current"; FakeExe = "Explorer.EXE"; Code = 0 }
+        @{ Case = "File Explorer isn't running"; OwnerSid = "none"; FakeExe = "Explorer.EXE"; Code = 0 }
+        @{ Case = "the only explorer.exe isn't Windows' own"; OwnerSid = "S-1-5-21-1-2-3-1001"; FakeExe = "Temp\explorer.exe"; Code = 0 }
+        @{ Case = "the owner can't be read"; OwnerSid = "S-1-5-21-1-2-3-1001"; FakeExe = "Explorer.EXE"; Code = 2 }
+        @{ Case = "the owner isn't a SID"; OwnerSid = "S-1-5' OR SID LIKE '%"; FakeExe = "Explorer.EXE"; Code = 0 }
+        @{ Case = "the process query fails"; OwnerSid = "error"; FakeExe = "Explorer.EXE"; Code = 0 }
+    ) {
+        If ($OwnerSid -eq "current") {
+            Add-FakeExplorer -Sid ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        } ElseIf ($OwnerSid -eq "error") {
+            Mock -CommandName Get-CimInstance -MockWith { throw "Injected CIM failure" }
+        } ElseIf ($OwnerSid -ne "none") {
+            Add-FakeExplorer -Sid $OwnerSid -Program $FakeExe -ReturnValue $Code
+        }
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Downloads"
+        # The desktop account was looked for, so the fake was reached, but no profile was
+        Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+    }
+    It "looks in the running account's Downloads, without a message, when explorer.exe's path is <Case>" -ForEach @(
+        @{ Case = "null"; ProgramPath = $null }
+        @{ Case = "empty"; ProgramPath = "" }
+    ) {
+        (Get-OZOTestState).Explorers = @([PSCustomObject]@{ ExecutablePath = $ProgramPath; Sid = $script:DesktopSid; ReturnValue = 0 })
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Downloads"
+        Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+        Should -Invoke -CommandName Invoke-CimMethod -Times 0 -Exactly
+    }
+    It "ignores another account's explorer.exe that isn't Windows' own, listed <Order>" -ForEach @(@{ Order = "first" }, @{ Order = "last" }) {
+        If ($Order -eq "first") { Add-FakeExplorer -Sid $script:OtherSid -Program "Temp\explorer.exe" }
+        Add-FakeExplorer -Sid $script:DesktopSid
+        If ($Order -eq "last") { Add-FakeExplorer -Sid $script:OtherSid -Program "Temp\explorer.exe" }
+        (Get-OZOTestState).Explorers.Count | Should -Be 2
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { [System.IO.Path]::Combine($script:DesktopDownloads, $_) })
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+    It "looks in the running account's Downloads, without a message, when one File Explorer's owner is known and the <Order> one's <Case>" -ForEach @(
+        @{ Case = "lookup returns an error code"; Order = "first"; Code = 2; Calls = 1 }
+        @{ Case = "lookup returns an error code"; Order = "last"; Code = 2; Calls = 2 }
+        @{ Case = "lookup throws"; Order = "first"; Code = 0; Calls = 1 }
+        @{ Case = "lookup throws"; Order = "last"; Code = 0; Calls = 2 }
+    ) {
+        $Unreadable = $script:OtherSid
+        If ($Case -eq "lookup throws") {
+            Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { throw "Injected owner failure" } -ParameterFilter { $InputObject.Sid -eq $Unreadable }
+        }
+        If ($Order -eq "first") { Add-FakeExplorer -Sid $Unreadable -ReturnValue $Code }
+        Add-FakeExplorer -Sid $script:DesktopSid
+        If ($Order -eq "last") { Add-FakeExplorer -Sid $Unreadable -ReturnValue $Code }
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Downloads"
+        # The unreadable owner was asked for, but no profile was
+        Should -Invoke -CommandName Invoke-CimMethod -Times $Calls -Exactly
+        Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+    }
+    It "names the desktop account, not its SID, when Windows knows its name" {
+        $SystemSid = "S-1-5-18"
+        $SystemName = [System.Security.Principal.SecurityIdentifier]::new($SystemSid).Translate([System.Security.Principal.NTAccount]).Value
+        $SystemName | Should -Not -Be $SystemSid
+        (Get-OZOTestState).Profiles[$SystemSid] = $script:DesktopProfile
+        Add-FakeExplorer -Sid $SystemSid
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $null = & $script:ScriptUnderTest @Parameters
+        @(Get-OZOTestLogMessage -Level Information | Where-Object { $_ -match "Downloads" }) | Should -Be @("Looking for the ISOs in " + $script:DesktopDownloads + ", the Downloads folder of " + $SystemName + ", who is signed in to this desktop.")
+    }
+    It "warns and looks in the running account's Downloads when <Case>" -ForEach @(
+        @{ Case = "the desktop account has no profile"; Break = "profile" }
+        @{ Case = "its profile has no folder"; Break = "path" }
+        @{ Case = "its profile has no Downloads folder"; Break = "folder" }
+        @{ Case = "its Downloads is a file"; Break = "file" }
+        @{ Case = "the profile query fails"; Break = "query" }
+    ) {
+        Add-FakeExplorer -Sid $script:DesktopSid
+        If ($Break -eq "profile") { (Get-OZOTestState).Profiles.Remove($script:DesktopSid) }
+        If ($Break -eq "path") { (Get-OZOTestState).Profiles[$script:DesktopSid] = "" }
+        If ($Break -eq "folder" -or $Break -eq "file") { [System.IO.Directory]::Delete($script:DesktopDownloads, $true) }
+        If ($Break -eq "file") { [System.IO.File]::WriteAllText($script:DesktopDownloads, "not a folder") }
+        If ($Break -eq "query") { Mock -CommandName Get-CimInstance -MockWith { throw "Injected profile failure" } -ParameterFilter { $ClassName -eq "Win32_UserProfile" } }
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.ISOPath | Should -Be @($script:ISONames[0, 1] | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
+        @(Get-OZOTestLogMessage -Level Warning) | Should -Be @("Unable to find the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, so looking for the ISOs in " + $script:RunningDownloads + ".")
+    }
+    It "reports every VM Invalid, naming both accounts and the parameter to use, when File Explorer runs as two accounts" {
+        Add-FakeExplorer -Sid $script:DesktopSid, $script:OtherSid
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Status | Should -Be @("Invalid", "Invalid", "Invalid", "Invalid")
+        $Keys = @("Server", "Client", "AlmaLinux", "Debian")
+        For ($Index = 0; $Index -lt 4; $Index++) {
+            $Results[$Index].Messages.Count | Should -Be 1
+            $Results[$Index].Messages[0] | Should -BeExactly ("Can't tell whose Downloads folder to look in for the ISO, because File Explorer runs as more than one account in this session: " + $script:DesktopSid + " (" + $script:DesktopSid + ") and " + $script:OtherSid + " (" + $script:OtherSid + "). Give the ISO's path with -" + $Keys[$Index] + "ISOPath; or close the File Explorer windows of every account but yours, or sign out and back in, and run this script again.")
+        }
+        Should -Invoke -CommandName New-VM -Times 0 -Exactly
+    }
+    It "still creates a VM whose ISO path was given, and skips one that exists, when File Explorer runs as two accounts" {
+        Add-FakeExplorer -Sid $script:DesktopSid, $script:OtherSid
+        (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO AD Lab Windows Client" })
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Parameters["DebianISOPath"] = [System.IO.Path]::Combine($script:DesktopDownloads, "OZO-Linux-Lab-Debian.iso")
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Invalid", "Skipped", "Invalid", "Created")
+        $Results[3].ISOPath | Should -Be $Parameters["DebianISOPath"]
+    }
+    It "-<Mode>: never looks for the desktop account when every ISO path is given" -ForEach @(@{ Mode = "AD" }, @{ Mode = "Linux" }, @{ Mode = "All" }, @{ Mode = "Both" }) {
+        Add-FakeExplorer -Sid $script:DesktopSid, $script:OtherSid
+        $Parameters = New-OZOTestEnvironment -Mode $Mode
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        @($Results.Status | Sort-Object -Unique) | Should -Be @("Created")
+        Should -Invoke -CommandName Get-CimInstance -Times 0 -Exactly
+    }
+    It "uses the given path for one ISO and the desktop account's Downloads for the other" {
+        Add-FakeExplorer -Sid $script:DesktopSid
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Parameters["ClientISOPath"] = Join-Path -Path $script:RunningDownloads -ChildPath "OZO-AD-Lab-Windows-Client.iso"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Created")
+        $Results.ISOPath | Should -Be @([System.IO.Path]::Combine($script:DesktopDownloads, "OZO-AD-Lab-Windows-Server.iso"), $Parameters["ClientISOPath"])
     }
 }

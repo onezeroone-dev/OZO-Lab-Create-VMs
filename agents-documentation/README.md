@@ -25,7 +25,7 @@ Approved plans are kept in [plans/](plans/), named
 - [../ozo-lab-create-vms.ps1](../ozo-lab-create-vms.ps1): the script, with comment-based help and `PSScriptInfo`.
 - [../Tests/](../Tests/): Pester suite (`Unit/`, `Support/`, opt-in `Live/`) and the runner `Invoke-UnitTests.ps1`.
 - Lab plan shared across projects: `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md` (build sheet and decisions; private, don't link it from public docs).
-- Replaced repos: `~/Git/Orchestrator/OZO-AD-Lab-Create-VMs` (AD settings come from its script) and `~/Git/Orchestrator/OZO-Linux-Lab-Create-VMs` (the seed).
+- Replaced repos, archived on GitHub 2026-12-09 and no longer cloned: `OZO-AD-Lab-Create-VMs` (the AD settings come from its script) and `OZO-Linux-Lab-Create-VMs` (the seed).
 - OZO Lab global project, decisions and release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; phase 1 review findings: `REWORK-PHASE1-REVIEW.md` in the same folder.
 
 ## Project handoff rules
@@ -41,10 +41,10 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): coordination, decisions with the human, handoff
-- Pshelly: PowerShell script, Pester suite, mutation testing; merged AD and Linux script (2026-12-05)
-- PaulBlart: security review (L7 guards); SECURITY.md review (2026-12-05)
-- Commela: comments, comment-based help, README and CHANGELOG; merged README and CHANGELOG 1.0.0 (2026-12-05)
-- Contesta: test audit and independent runs; re-audit of the merged suite, green and sound (2026-12-05)
+- Pshelly: PowerShell script, Pester suite, mutation testing; merged AD and Linux script (2026-12-05); D21-D24 (to 2026-12-10)
+- PaulBlart: security review (L7 guards); SECURITY.md review (2026-12-05); review of D24's Downloads lookup (2026-12-10)
+- Commela: comments, comment-based help, README and CHANGELOG; merged README and CHANGELOG 1.0.0 (2026-12-05); D24 documentation pass (2026-12-10)
+- Contesta: test audit and independent runs; re-audit of the merged suite, green and sound (2026-12-05); D21-D24 audits (to 2026-12-10)
 - Lawra: licensing, copyright and trademark review; merge licensing review; SECURITY.md and terms wording (2026-12-05)
 - Linny: Hyper-V host, lab networking and Linux VM settings review for the merge (2026-12-05)
 - Dinny: operator-experience and Windows client review for the merge (2026-12-05)

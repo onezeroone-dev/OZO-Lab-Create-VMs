@@ -155,3 +155,13 @@ supersedes the old one, and note that in the old entry.
 
 - **Decision:** Just before New-VM, the script lists the VMs again and stops (Failed) if one has the lab name. Rollback removes nothing unless New-VM was called; then it removes the VM with the Id that New-VM returned. If New-VM failed, there's no Id, so it removes the VM with the name, unless more than one has it (RollbackFailed, nothing removed).
 - **Why:** A VM that appeared after validation (a second run, or a `-Confirm` prompt left waiting) was removed by rollback, even when this run had created nothing. Found by Contesta. Hyper-V allows duplicate names, so the Id is the only safe key.
+
+## D24: Desktop account's Downloads, short stock ISO names, Linux erase warning, true rollback message; amending D21 and D22 (2026-12-10)
+
+Approved by the human on 2026-12-10; details marked (Pshelly) were chosen while building.
+
+- **Downloads:** an ISO path that isn't given is looked for in the Downloads folder of the account signed in to the desktop, found as OZO-Lab-Customize-ISOs finds it (owner of this session's `explorer.exe`, then its profile). **Why:** that's where Customize-ISOs saves the ISOs, and elevating with a separate admin account missed them. Unknown account: the running account's Downloads, silently. No such folder: the same, with a warning. Two accounts: Customize-ISOs refuses to run; here only a VM whose path wasn't given is Invalid (Pshelly), so given paths and existing VMs aren't affected. When every path is given, nothing is looked up.
+- **No `Param()` defaults for the four ISO paths** (Pshelly): they depend on the desktop account, so `Main.ResolveISOPaths` sets them.
+- **Stock fallback order:** customized, original pinned name, then `almalinux.iso` or `debian.iso` (the names Customize-ISOs uses).
+- **Linux closing message:** ends with a caution that a customized ISO installs by itself after 60 seconds and erases the VM's first disk, and that a stock ISO erases nothing until options are entered. One text for both, because a given path could be either. Checked against OZO-Lab's `Builds`: only `sda` is erased; data disks are kept.
+- **Rollback message:** "Rolled back: removed <the VM and/or the VHDX files> this run created."; "Nothing to roll back: ..." when there was nothing; "Rolled back in part: ..." when some VHDX files couldn't be deleted; and the VM-removal failure no longer lists VHDX files when there are none.

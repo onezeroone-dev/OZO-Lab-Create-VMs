@@ -2,6 +2,42 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (handoff)
+
+- Agents: the consultant, Pshelly, PaulBlart, Contesta, Commela.
+- The human's answers built, audited and documented (entries below). PaulBlart also checked SECURITY.md. New questions are in the global STATUS.md.
+
+## 2026-12-10 (Commela's documentation pass on D24)
+
+- Agents: the consultant, Commela.
+- README: new section "Where the script looks for the ISOs"; the `Set-VMDvdDrive` example no longer uses the running account's profile; nested KVM is now described as working on the lab host with `tsc-deadline` off (`claude/labs/ozo-linux-lab.md`), not as untested. SECURITY.md: the Linux ISOs erase the first disk too.
+- Script: comments and help only. Every name and path in the public docs and help checked against the code and the sibling repos; all public links resolve (Sonic's refuses scripted requests with 403).
+- Suite run because it tests the help: 343/343 on 7 and 5.1, exit 0; PSSA 0.
+
+## 2026-12-10 (Contesta: the filled gaps, green and sound)
+
+- Agents: the consultant, Contesta.
+- Official run: 343/343 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, none skipped, PSSA 0 (Information too).
+- 23 mutants, on 7, all killed: C16-C22, C25, C30, C48, C50, C53, and C18b, C18d ReturnValue ignored, C25b, C48b, C48e no `-ErrorAction Stop` (source check only), C50b rollback uses the name only when the Id is gone, W01 no `-WhatIf:$false`, W02 no `-Confirm:$false` (source check only), Z02 no SessionId in the process filter, Z03 `GetOwner` for `GetOwnerSid`, Z04 an account counted twice. Invalid, not counted: W03, Z01.
+- The changed fakes hollow no older test: every `BeforeEach` that runs the script resets `Explorers`, and the CIM fakes throw on an unknown query or method.
+
+## 2026-12-10 (D24's test gaps filled)
+
+- Agents: the consultant, Pshelly.
+- Tests only: 323 to 343 on 7 and 5.1, PSSA 0. C16-C22, C25, C30, C48, C50 and C53 now die in a temp copy, and so does removing `-WhatIf:$false` from `Invoke-CimMethod` (by behaviour as well as the source check). Also killed: C18b stop at the unreadable owner, C25b the customized ISO may be a folder, C48b a throwing owner lookup keeps the owners found so far, C48c it isn't caught.
+
+## 2026-12-10 (Contesta's audit of D24: green and sound, 11 gaps)
+
+- Agents: the consultant, Contesta.
+- 323/323 on 7.6.10 and 5.1 (Pester 6.2.0), exit 0, PSSA 0. No more `BeforeEach` traps (checked by AST). D23's safety holds: C33-C41 all die.
+- 38 mutants, 27 killed. **Survived:** C16 explorer.exe path compared case-sensitively (the real one is `Explorer.EXE`), C17 a foreign explorer.exe makes the account unknown, C18 an unreadable owner skipped, C19 profile query failure not caught, C20 Downloads may be a file, C21 account name never translated, C22 two-account advice dropped, C25 stock ISO may be a folder, C30 "in part" with nothing removed, C50 rollback falls back from Id to name, C53 explorer.exe with no path trusted.
+- Killed: C23 process query not caught, C24b no lookup under `-WhatIf`, C26 SID check unanchored, C27 two accounts ignored if the ISO exists, C28/C29 first account only, C31/C32 rollback tallies, C33 delete every VHDX path, C34 ignore OwnsVM, C35 remove by name, C36 no ClaimVM, C37b ClaimFile never refuses, C38 files deleted after Remove-VM fails, C39 both same-named VMs removed, C40 wildcard name, C41 own before claiming, C42-C44 caution missing or misplaced, C45 fallbacks in the wrong folder, C46 false "Rolled back", C49 wrong profile filter, C51 Invalid not logged as an error, C52 any explorer.exe trusted; by source checks only, C48 GetOwnerSid failure and C54 no `-WhatIf:$false` on Test-OZOPath. Invalid, not counted: C24, C37, C47.
+
+## 2026-12-10 (D24: Downloads, stock names, erase warning, rollback message)
+
+- Agents: the consultant, Pshelly.
+- D24 built; 323/323 on 7 and 5.1, PSSA 0. Against the old script, 55 of the tests fail. Pshelly's 24 mutants all die (P = Pshelly): P1 no caution with one VM, P2-P5 rollback tallies, P6 two accounts, P7-P9 whose explorer.exe, its return value, SID format, P10 duplicate owners, P11/P12 Downloads exists, `-Path`, P13/P14 given paths, P15 problem ignored, P16/P17 fallback order, P18 same account, P19 a path not collected, P20 no files left, P21 no `-WhatIf:$false`, P22 no log, P23 wrong lab's keys, P24 folder not used. P8 and P9 survived at first, because a `BeforeEach` loop variable `$File` overwrote a `-ForEach` key, so three cases tested nothing.
+
 ## 2026-12-10 (Contesta's audit of D23: green and sound)
 
 - Agents: the consultant, Contesta.
