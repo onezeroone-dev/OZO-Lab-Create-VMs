@@ -285,11 +285,22 @@ Describe "Test seam" {
         Should -Invoke -CommandName Get-WindowsOptionalFeature -Times 0 -Exactly
         Should -Invoke -CommandName New-VM -Times 0 -Exactly
     }
+    It "treats a path that can't be checked for a link as a problem, and a missing file or folder as none" {
+        $Missing = Join-Path -Path $TestDrive -ChildPath "missing.iso"
+        $MissingFolder = Join-Path -Path $TestDrive -ChildPath "missing\missing.iso"
+        $Problems = & {
+            . $script:ScriptUnderTest -Linux
+            ForEach ($Path in @("C:\a|b.iso", $Missing, $MissingFolder)) { [Main]::GetLinkProblem($Path) }
+        }
+        $Problems[0] | Should -Match "^can't be checked for a link \(.+\)$"
+        $Problems[1] | Should -BeExactly ""
+        $Problems[2] | Should -BeExactly ""
+    }
     It "names the data disks so they can't collide with the OS disk" {
         $Parameters = New-OZOTestEnvironment -Mode Linux
         $VM = & {
             . $script:ScriptUnderTest @Parameters
-            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso"; FallbackISOPaths = @(); ISOProblem = "" }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
+            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso"; FallbackISOPaths = @(); ISOProblem = ""; ISOIsDefault = $false }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
         }
         $VM.OSDiskPath | Should -Be "C:\VHDX\Example.vhdx"
         $VM.DataDiskPaths | Should -Be @("C:\VHDX\Example Data 1.vhdx", "C:\VHDX\Example Data 2.vhdx")

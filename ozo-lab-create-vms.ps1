@@ -35,6 +35,8 @@
 
     For an ISO whose path you don't give, the script looks in the Downloads folder of the account signed in to the desktop, which may not be the elevated account running the script; that's where ozo-lab-customize-isos saves the ISOs. If it can't tell who is signed in, or can't find that account's Downloads folder, it looks in the Downloads folder of the account running it. It looks only in the Downloads folder inside the account's profile folder, so if you moved yours, give the ISO paths. If File Explorer runs as more than one account in this session, the script can't tell whose Downloads folder to use, so a VM whose ISO path you didn't give is Invalid, unless it already exists; a VM whose ISO path you gave isn't affected.
 
+    If you elevated as a different account and didn't give an ISO's path, the script won't follow a link in the signed-in account's Downloads folder: a VM whose ISO is a link is Invalid, and so is every VM without a path if the folder itself is a link. Give the path to use it anyway. The script also logs a warning, but carries on, if a customized ISO that it found by its default name is marked as downloaded from the internet or another computer.
+
     Before it creates anything, the script checks that the Hyper-V feature is enabled, that the switch exists and that the VHDX folder is writable. For each VM, it then checks that the ISO exists and that none of the VM's VHDX files exist yet. A VM that already exists is skipped. If a step fails part-way, the script removes that VM and deletes only the VHDX files that this run created. It warns if the VHDX drive would have less than 50 GB free once every new disk grows to its full size.
 
     When it creates both labs, a problem with one lab's VMs (for example, a missing ISO) doesn't stop the other lab's VMs from being created. A problem with the host stops both.
@@ -245,10 +247,24 @@ Class Main {
             $ISOPaths[$Key] = $Paths[0]
             $ISOPaths[($Key + "Fallback")] = [String[]]@($Paths | Select-Object -Skip 1)
             $ISOPaths[($Key + "Problem")] = ""
-            # Determine if the Downloads folder is unknown
+            $ISOPaths[($Key + "IsDefault")] = $true
+            # Determine if the Downloads folder can't be used
             If ([String]::IsNullOrEmpty($Downloads.Problem) -eq $false) {
-                # Downloads folder is unknown; say how to give this ISO's path instead
-                $ISOPaths[($Key + "Problem")] = ($Downloads.Problem + " Give the ISO's path with -" + $Key + "ISOPath; or close the File Explorer windows of every account but yours, or sign out and back in, and run this script again.")
+                # Downloads folder can't be used; say how to give this ISO's path instead
+                $ISOPaths[($Key + "Problem")] = ($Downloads.Problem + " Give the ISO's path with -" + $Key + "ISOPath" + $Downloads.Advice)
+            # ElseIf determine if the Downloads folder is another account's
+            } ElseIf ($Downloads.OtherAccount -eq $true) {
+                # Downloads folder is another account's, and that account could put a link there; check every path the ISO could have before anything opens one
+                # Iterate over the paths
+                ForEach ($Path in $Paths) {
+                    # Check the path for a link
+                    [String] $LinkProblem = [Main]::GetLinkProblem($Path)
+                    # Determine if this is the first path that is a link, or can't be checked
+                    If ([String]::IsNullOrEmpty($ISOPaths[($Key + "Problem")]) -eq $true -And [String]::IsNullOrEmpty($LinkProblem) -eq $false) {
+                        # Path is a link, or can't be checked; refuse it, and don't fall back to another ISO
+                        $ISOPaths[($Key + "Problem")] = ("Refusing to use '" + $Path + "', because it " + $LinkProblem + ". It's in another account's Downloads folder, where a link could lead anywhere, such as to another computer. Give the ISO's path with -" + $Key + "ISOPath, or replace the link with the ISO itself.")
+                    }
+                }
             }
         }
         # Return
@@ -257,13 +273,14 @@ Class Main {
     # METHODS: FindDownloads method
     Hidden [PSCustomObject] FindDownloads() {
         # Start with the running account's Downloads folder; the desktop may be signed in as another account, and its Downloads folder is where ozo-lab-customize-isos saves the ISOs
-        $Downloads = [PSCustomObject]@{ Directory = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads"); Problem = "" }
+        $Downloads = [PSCustomObject]@{ Directory = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads"); OtherAccount = $false; Problem = ""; Advice = "." }
         # Get the accounts the desktop is signed in as
         [String[]] $DesktopSids = [Main]::GetDesktopSids()
         # Determine if File Explorer runs as more than one account in this session
         If ($DesktopSids.Count -gt 1) {
             # File Explorer runs as several accounts; never guess which one's Downloads folder to use
             $Downloads.Problem = ("Can't tell whose Downloads folder to look in for the ISO, because File Explorer runs as more than one account in this session: " + (@($DesktopSids | ForEach-Object {[Main]::GetAccountName($_) + " (" + $_ + ")"}) -join " and ") + ".")
+            $Downloads.Advice = "; or close the File Explorer windows of every account but yours, or sign out and back in, and run this script again."
             # Return
             return $Downloads
         }
@@ -277,8 +294,19 @@ Class Main {
         [String] $Directory = [Main]::GetDownloadsDirectory($DesktopSids[0])
         # Determine if its Downloads folder was found
         If ([String]::IsNullOrEmpty($Directory) -eq $false) {
-            # Downloads folder was found; use it and log whose it is
+            # Downloads folder was found; use it
             $Downloads.Directory = $Directory
+            $Downloads.OtherAccount = $true
+            # Check the folder for a link
+            [String] $LinkProblem = [Main]::GetLinkProblem($Directory)
+            # Determine if it is a link, or can't be checked
+            If ([String]::IsNullOrEmpty($LinkProblem) -eq $false) {
+                # Downloads folder is a link, or can't be checked; refuse it
+                $Downloads.Problem = ("Refusing to look for the ISO in '" + $Directory + "', the Downloads folder of " + $AccountName + ", who is signed in to this desktop, because it " + $LinkProblem + ". A link in another account's folder could lead anywhere, such as to another computer.")
+                # Return
+                return $Downloads
+            }
+            # Downloads folder is not a link; log whose it is
             $this.ozoLogger.Write(("Looking for the ISOs in " + $Directory + ", the Downloads folder of " + $AccountName + ", who is signed in to this desktop."),"Information")
         } Else {
             # Downloads folder was not found; log a warning and keep the running account's
@@ -336,6 +364,11 @@ Class Main {
             If ($UserProfiles.Count -gt 0 -And [String]::IsNullOrEmpty([String]$UserProfiles[0].LocalPath) -eq $false) {
                 # Profile has a folder; set its Downloads folder
                 [String] $Directory = (Join-Path -Path ([String]$UserProfiles[0].LocalPath) -ChildPath "Downloads" -ErrorAction Stop)
+                # Determine if the Downloads folder is a link, or can't be checked
+                If ([String]::IsNullOrEmpty([Main]::GetLinkProblem($Directory)) -eq $false) {
+                    # Downloads folder is a link, or can't be checked; return it without opening it, and the caller refuses it
+                    return $Directory
+                }
                 # Determine if the Downloads folder exists
                 If ((Test-Path -LiteralPath $Directory -PathType Container -ErrorAction Stop) -eq $true) {
                     # Downloads folder exists; return it
@@ -347,6 +380,26 @@ Class Main {
             return ""
         }
         # Not found; return an empty string, and the caller warns
+        return ""
+    }
+    # METHODS: GetLinkProblem static method
+    static [String] GetLinkProblem([String]$Path) {
+        # Return why a path in another account's folder must not be used, or an empty string; opening a linked file, or looking inside a linked folder, could sign in to another computer as this account
+        # Try to read the path's own attributes, which doesn't follow a link at the end of the path
+        Try {
+            # Determine if the path is a link of any kind (a symbolic link, a junction or another reparse point)
+            If (([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                # Path is a link; return why it must not be used
+                return "is a link"
+            }
+        } Catch [System.IO.FileNotFoundException],[System.IO.DirectoryNotFoundException] {
+            # Nothing is there, so there is no link to follow; return an empty string
+            return ""
+        } Catch {
+            # Failure; attributes can't be read, so it might be a link
+            return ("can't be checked for a link (" + $_.Exception.Message + ")")
+        }
+        # Path is not a link; return an empty string
         return ""
     }
     # METHODS: GetAccountName static method
@@ -487,6 +540,7 @@ Class Main {
 # OZOLabVM class
 Class OZOLabVM {
     # PROPERTIES: Booleans
+    [Boolean] $ISOIsDefault         = $false
     [Boolean] $MacAddressSpoofing   = $false
     [Boolean] $NestedVirtualization = $false
     [Boolean] $NetworkGuards        = $true
@@ -540,6 +594,7 @@ Class OZOLabVM {
         $this.NetworkGuards        = $Definition.NetworkGuards
         $this.ISOPath              = $Definition.ISOPath
         $this.ISOProblem           = $Definition.ISOProblem
+        $this.ISOIsDefault         = $Definition.ISOIsDefault
         $this.FallbackISOPaths     = @($Definition.FallbackISOPaths | Where-Object {[String]::IsNullOrEmpty($_) -eq $false})
         $this.Lab                  = $Lab
         $this.HyperVSwitch         = $HyperVSwitch
@@ -557,14 +612,14 @@ Class OZOLabVM {
         If ($Lab -eq "AD") {
             # Lab is AD: dynamic memory with a 512 MB minimum, Secure Boot with the Windows template and a vTPM; the DC is the lab's DHCP server, so its adapter has no DHCP or router guard
             return @(
-                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"]; FallbackISOPaths = @(); ISOProblem = $ISOPaths["ServerProblem"] }
-                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"]; FallbackISOPaths = @(); ISOProblem = $ISOPaths["ClientProblem"] }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"]; FallbackISOPaths = @(); ISOProblem = $ISOPaths["ServerProblem"]; ISOIsDefault = [Boolean]$ISOPaths["ServerIsDefault"] }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"]; FallbackISOPaths = @(); ISOProblem = $ISOPaths["ClientProblem"]; ISOIsDefault = [Boolean]$ISOPaths["ClientIsDefault"] }
             )
         }
         # Lab is Linux: static memory, because nested hypervisors and the ZFS ARC both work badly with dynamic memory; Secure Boot off, because the distributions don't sign the OpenZFS kernel modules
         return @(
-            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"]; FallbackISOPaths = $ISOPaths["AlmaLinuxFallback"]; ISOProblem = $ISOPaths["AlmaLinuxProblem"] }
-            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"]; FallbackISOPaths = $ISOPaths["DebianFallback"]; ISOProblem = $ISOPaths["DebianProblem"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"]; FallbackISOPaths = $ISOPaths["AlmaLinuxFallback"]; ISOProblem = $ISOPaths["AlmaLinuxProblem"]; ISOIsDefault = [Boolean]$ISOPaths["AlmaLinuxIsDefault"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"]; FallbackISOPaths = $ISOPaths["DebianFallback"]; ISOProblem = $ISOPaths["DebianProblem"]; ISOIsDefault = [Boolean]$ISOPaths["DebianIsDefault"] }
         )
     }
     # METHODS: FullSizeBytes method
@@ -631,9 +686,26 @@ Class OZOLabVM {
         If ($this.Status -eq "Pending" -And $this.ISOPath -ne $CustomizedISOPath) {
             # VM validated with the fallback ISO; warn that it isn't customized
             $this.ozoLogger.Write(($this.VMName + ": cannot find the customized ISO '" + $CustomizedISOPath + "', so using the stock ISO '" + $this.ISOPath + "'. A stock ISO isn't customized for the lab: it won't install by itself, so you enter the install options by hand at the VM's console. To avoid that, make the customized ISO with ozo-lab-customize-isos first."),"Warning")
+        # ElseIf determine if the VM validated with a customized ISO that was found by its default name, and Windows has marked the ISO as downloaded
+        } ElseIf ($this.Status -eq "Pending" -And $this.ISOIsDefault -eq $true -And [OZOLabVM]::TestDownloadMark($this.ISOPath) -eq $true) {
+            # ISO is marked as downloaded; ozo-lab-customize-isos never makes one that is, so warn, but carry on, because a colleague may have built it
+            $this.ozoLogger.Write(($this.VMName + ": the ISO '" + $this.ISOPath + "' is marked as downloaded from the internet or another computer. This script doesn't check it, so start the VM only if you trust where the ISO came from."),"Warning")
         }
         # Return
         return ($this.Status -eq "Pending")
+    }
+    # METHODS: TestDownloadMark static method
+    static [Boolean] TestDownloadMark([String]$Path) {
+        # Return whether the file has a Zone.Identifier stream, which Windows adds to a file that came from the internet or another computer
+        # Try to get the stream
+        Try {
+            $null = Get-Item -LiteralPath $Path -Stream "Zone.Identifier" -Force -ErrorAction Stop
+            # Success; file has the mark
+            return $true
+        } Catch {
+            # Failure; file has no mark, or it can't be read; return false
+            return $false
+        }
     }
     # METHODS: DiskPaths method
     Hidden [String[]] DiskPaths() {

@@ -66,6 +66,7 @@ BeforeAll {
             ISOPath              = $script:LiveISOPath
             FallbackISOPaths     = @()
             ISOProblem           = ""
+            ISOIsDefault         = $false
         }, "Linux", $script:LiveSwitch, $script:TestVHDXDir, $script:Logger)
     }
 }

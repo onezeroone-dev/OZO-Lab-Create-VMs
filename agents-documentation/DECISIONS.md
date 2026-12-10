@@ -165,3 +165,22 @@ Approved by the human on 2026-12-10; details marked (Pshelly) were chosen while 
 - **Stock fallback order:** customized, original pinned name, then `almalinux.iso` or `debian.iso` (the names Customize-ISOs uses).
 - **Linux closing message:** ends with a caution that a customized ISO installs by itself after 60 seconds and erases the VM's first disk, and that a stock ISO erases nothing until options are entered. One text for both, because a given path could be either. Checked against OZO-Lab's `Builds`: only `sda` is erased; data disks are kept.
 - **Rollback message:** "Rolled back: removed <the VM and/or the VHDX files> this run created."; "Nothing to roll back: ..." when there was nothing; "Rolled back in part: ..." when some VHDX files couldn't be deleted; and the VM-removal failure no longer lists VHDX files when there are none.
+
+## D25: The human's answers to D24's open questions (2026-12-10)
+
+- **Links in another account's Downloads (PaulBlart's F1, F2): refused.** Only when the Downloads folder belongs to another account and the ISO's path wasn't given. Before any `Test-Path`, `[IO.File]::GetAttributes()` checks Downloads and every name the ISO could have, stock names included; a reparse point makes the VM Invalid, with no fall-through. **Why:** the desktop account could lead an elevated run to a network share (leaking the admin's NetNTLM response) or any local file.
+  - (Pshelly) A path whose attributes can't be read is refused too; a missing one isn't a link. A linked Downloads doesn't fall back to the running account's. Existing VMs are still Skipped. A link at a stock name is refused even when the customized ISO is there, because the check comes first.
+  - **Left over:** the check runs once, at the start; a link swapped in later is the same kind of race as I1.
+- **A downloaded ISO (F3): warn, don't ask.** An ISO found under a customized ISO's default name that carries `Zone.Identifier` logs a warning; the VM is still created. Worded like OZO-Lab-Customize-ISOs D16 (F4). Any account's Downloads; not for a given path, a stock ISO, or a VM that won't be created.
+- **Accepted:** an ISO swapped before first boot (I1), and the desktop account stalling a run (I3).
+- **No second place to look:** the elevated account's Downloads isn't searched when the desktop account's lacks the ISO.
+- **Two accounts running File Explorer:** VMs whose ISO path wasn't given stay Invalid (D24), pinned by "reports every VM Invalid ... two accounts" and the test after it.
+- **A Downloads folder moved out of the profile isn't found:** left as it is; give the paths.
+
+## D26: Published risks accepted (2026-12-10)
+
+- **Decision:** the human accepts the OZO Lab's published risks. The ones this script causes or takes part in:
+  - **VMs reach the LAN through NAT:** this script connects them to `OZO Lab NAT` (the switch is OZO-Lab-Implement-Prerequisites').
+  - **ISOs erase the first disk without asking:** this script makes one each VM's first boot device, but never starts a VM. The erasing is OZO-Lab-Customize-ISOs' and OZO-Lab's.
+  - **Secure Boot off on the Linux VMs:** set here, because the distributions don't sign the OpenZFS modules.
+- **Not this script's:** the AD VMs' firewall off and RDP on (accepted too) are set by OZO-Lab's builds.

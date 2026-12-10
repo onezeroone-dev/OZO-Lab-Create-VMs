@@ -60,7 +60,7 @@ The disk files are named after the VM: `<VM name>.vhdx` for the OS disk and `<VM
 - **Checkpoints off.** The labs are rebuilt from scratch rather than rolled back.
 - **Version-free names.** The VM names don't include a release number, so they still fit after a major upgrade.
 
-These settings suit an isolated, disposable lab. Don't use them for VMs that hold real data or connect to networks you don't trust. To report a security problem, see [SECURITY.md](SECURITY.md).
+These settings suit a disposable lab. Don't use them for VMs that hold real data or connect to networks you don't trust. The lab network isn't fully isolated: the VMs can reach your local network through network address translation (NAT), and Windows Firewall is off and Remote Desktop is on in the Active Directory VMs once they're installed. For the risks, and to report a security problem, see [SECURITY.md](SECURITY.md).
 
 ### Disk space and memory
 |Lab|Memory with both VMs running|Disk space if every disk grows to its full size|
@@ -85,6 +85,7 @@ The script uses an ISO path you give exactly as you give it. For any other ISO, 
 - **If the script can't tell who is signed in,** or can't find that account's *Downloads* folder, it looks in the *Downloads* folder of the account that runs it.
 - **If File Explorer runs as more than one account in the session,** the script can't tell whose folder to use. Each VM whose ISO path you didn't give is then `Invalid`, unless it already exists.
 - **If your files have other names or are somewhere else,** pass their paths with the ISO parameters. Do the same if you moved your *Downloads* folder: the script looks only in the `Downloads` folder inside the account's profile folder.
+- **If you elevated as a different account and something in that folder is a link** (rare), the script doesn't follow it. A VM whose ISO is a link is `Invalid`, and so is every VM without a path if the folder itself is a link. Give the ISO's path to use it anyway.
 
 For the Linux lab, if a customized ISO isn't in that folder, the script uses the first stock ISO it finds there, and logs a warning that names it:
 
@@ -92,6 +93,8 @@ For the Linux lab, if a customized ISO isn't in that folder, the script uses the
 |--|--------------|--------------------------------------------------|
 |AlmaLinux|`OZO-Linux-Lab-AlmaLinux.iso`|`AlmaLinux-10.3-x86_64-boot.iso`, then `almalinux.iso`|
 |Debian|`OZO-Linux-Lab-Debian.iso`|`debian-13.8.0-amd64-netinst.iso`, then `debian.iso`|
+
+If a custom or customized ISO that the script finds by its default name is marked as downloaded from the internet or another computer, the script logs a warning and carries on. That's expected if someone else built the ISO and you downloaded it, but start the VM only if you trust where the ISO came from.
 
 ## Installation
 This script is published to the [PowerShell Gallery](https://learn.microsoft.com/powershell/gallery/overview). In an Administrator PowerShell session, run:
@@ -279,6 +282,7 @@ The script also writes its progress, warnings and errors through OZOLogger. Whic
 - Run the script in an Administrator PowerShell session. It declares `#Requires -RunAsAdministrator`, so it won't start in a session that isn't elevated.
 - The host checks run first: the Hyper-V feature is enabled, the switch exists and the VHDX folder is writable. Every problem is reported at once, and if any check fails, nothing is created. Each VM is then checked on its own: its ISO must exist, and none of its VHDX files may exist yet. The script never overwrites or deletes a VHDX file that it didn't create in that run.
 - The writability check creates and deletes a temporary file in the VHDX folder. It does this even with `-WhatIf`, so `-WhatIf` can report a folder that can't be written to.
+- An ISO whose path you don't give may be refused because it's a link, or logged as downloaded; see [Where the script looks for the ISOs](#where-the-script-looks-for-the-isos).
 - With `-Confirm`, the script asks once for each VM that passed its checks.
 
 ### Known limitations

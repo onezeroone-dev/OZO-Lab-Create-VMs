@@ -1186,9 +1186,42 @@ Describe "Desktop account's Downloads" {
             Param ([String[]]$Sid, [String]$Program = "Explorer.EXE", [Int32]$ReturnValue = 0)
             (Get-OZOTestState).Explorers += @(ForEach ($Owner in $Sid) { [PSCustomObject]@{ ExecutablePath = (Join-Path -Path $Env:SystemRoot -ChildPath $Program); Sid = $Owner; ReturnValue = $ReturnValue } })
         }
+        # Add-TestJunction function; creates a junction with cmd.exe, because New-Item reads the brackets in a path as wildcards on 5.1, and proves that it is a link
+        $script:Junctions = @()
+        Function Add-TestJunction {
+            Param ([String]$Path, [String]$Target)
+            $null = & cmd.exe /c mklink /J $Path $Target
+            $script:Junctions += $Path
+            ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) | Should -Not -Be 0
+            $global:LASTEXITCODE = -1
+        }
+        # Copy-PathRecordingScript function; writes a copy of the script whose Test-Path calls go to a recorder, because a pass-through mock of Test-Path calls itself until the call stack overflows
+        Function Copy-PathRecordingScript {
+            [System.Collections.Generic.List[String]] $TestedPaths = @()
+            Add-Member -InputObject (Get-OZOTestState) -MemberType NoteProperty -Name TestedPaths -Value $TestedPaths -Force
+            $Text = [System.IO.File]::ReadAllText($script:ScriptUnderTest)
+            $Copy = Join-Path -Path $TestDrive -ChildPath "recording.ps1"
+            [System.IO.File]::WriteAllText($Copy, $Text.Replace('Test-Path', 'Test-RecordedPath'))
+            $Copy
+        }
+        # Test-RecordedPath function; records the path, then calls the real Test-Path
+        Function Test-RecordedPath {
+            [CmdletBinding()]
+            Param ([String]$LiteralPath, [String]$PathType = "Any")
+            (Get-OZOTestState).TestedPaths.Add($LiteralPath)
+            Test-Path -LiteralPath $LiteralPath -PathType $PathType
+        }
+        # Add-DownloadMark function; marks a file as downloaded from the internet, as a browser does, and proves the mark is there
+        Function Add-DownloadMark {
+            Param ([String]$Path)
+            Set-Content -LiteralPath $Path -Stream "Zone.Identifier" -Value "[ZoneTransfer]`r`nZoneId=3"
+            Get-Content -LiteralPath $Path -Stream "Zone.Identifier" -ErrorAction Stop | Should -Contain "ZoneId=3"
+        }
     }
     AfterEach {
         $Env:UserProfile = $script:SavedUserProfile
+        # Remove each junction, not what it leads to, before Pester clears the TestDrive
+        ForEach ($Junction in $script:Junctions) { [System.IO.Directory]::Delete($Junction) }
     }
     It "looks in the desktop account's Downloads for all four ISOs, and says so once, <Case>" -ForEach @(
         @{ Case = "with no switch"; Mode = "All"; Extra = @{}; Status = "Created"; Copies = 1 }
@@ -1351,5 +1384,153 @@ Describe "Desktop account's Downloads" {
         $Results = @(& $script:ScriptUnderTest @Parameters)
         $Results.Status | Should -Be @("Created", "Created")
         $Results.ISOPath | Should -Be @([System.IO.Path]::Combine($script:DesktopDownloads, "OZO-AD-Lab-Windows-Server.iso"), $Parameters["ClientISOPath"])
+    }
+    It "refuses a desktop account's Downloads that is a link, without opening it, and neither falls back nor looks elsewhere" {
+        # Move the real folder away and leave a junction in its place; cmd.exe, because New-Item reads the brackets as wildcards on 5.1
+        $Target = Join-Path -Path $script:DesktopProfile -ChildPath "elsewhere"
+        [System.IO.Directory]::Move($script:DesktopDownloads, $Target)
+        Add-TestJunction -Path $script:DesktopDownloads -Target $Target
+        Add-FakeExplorer -Sid $script:DesktopSid
+        (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO AD Lab Windows Client" })
+        $LinkPath = $script:DesktopDownloads
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $RecordingScript = Copy-PathRecordingScript
+        $Parameters["DebianISOPath"] = [System.IO.Path]::Combine($script:RunningDownloads, "OZO-Linux-Lab-Debian.iso")
+        $Results = @(& $RecordingScript @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        # An existing VM is still skipped, and a VM whose path was given is still created
+        $Results.Status | Should -Be @("Invalid", "Skipped", "Invalid", "Created")
+        ForEach ($Case in @(@(0, "Server"), @(2, "AlmaLinux"))) {
+            $Results[$Case[0]].Messages | Should -Be @("Refusing to look for the ISO in '" + $LinkPath + "', the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, because it is a link. A link in another account's folder could lead anywhere, such as to another computer. Give the ISO's path with -" + $Case[1] + "ISOPath.")
+        }
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Looking for the ISOs|Unable to find"
+        # The recorder was reached, but never with the link or anything under it
+        (Get-OZOTestState).TestedPaths | Should -Contain $Parameters["DebianISOPath"]
+        @((Get-OZOTestState).TestedPaths | Where-Object { $_.StartsWith($LinkPath) }) | Should -BeNullOrEmpty
+    }
+    It "refuses <File> in another account's Downloads when it is a link, without opening it or falling back" -ForEach @(
+        @{ File = "OZO-AD-Lab-Windows-Server.iso"; Index = 0; Key = "Server" }
+        @{ File = "OZO-AD-Lab-Windows-Client.iso"; Index = 1; Key = "Client" }
+        @{ File = "OZO-Linux-Lab-AlmaLinux.iso"; Index = 2; Key = "AlmaLinux" }
+        @{ File = "AlmaLinux-10.3-x86_64-boot.iso"; Index = 2; Key = "AlmaLinux" }
+        @{ File = "almalinux.iso"; Index = 2; Key = "AlmaLinux" }
+        @{ File = "OZO-Linux-Lab-Debian.iso"; Index = 3; Key = "Debian" }
+        @{ File = "debian-13.8.0-amd64-netinst.iso"; Index = 3; Key = "Debian" }
+        @{ File = "debian.iso"; Index = 3; Key = "Debian" }
+    ) {
+        Add-FakeExplorer -Sid $script:DesktopSid
+        # Leave only stock Linux ISOs and the AD ISOs, then replace one file with a link, so a fall-through would find another ISO; a junction stands in for a symbolic link, which needs a privilege to create
+        ForEach ($ISOName in $script:ISONames[2, 3]) { [System.IO.File]::Delete([System.IO.Path]::Combine($script:DesktopDownloads, $ISOName)) }
+        ForEach ($ISOName in @("AlmaLinux-10.3-x86_64-boot.iso", "almalinux.iso", "debian-13.8.0-amd64-netinst.iso", "debian.iso")) { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($script:DesktopDownloads, $ISOName), "iso") }
+        $LinkPath = [System.IO.Path]::Combine($script:DesktopDownloads, $File)
+        [System.IO.File]::Delete($LinkPath)
+        Add-TestJunction -Path $LinkPath -Target $script:RunningDownloads
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $RecordingScript = Copy-PathRecordingScript
+        $Results = @(& $RecordingScript @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Expected = @("Created", "Created", "Created", "Created")
+        $Expected[$Index] = "Invalid"
+        $Results.Status | Should -Be $Expected
+        $Results[$Index].Messages | Should -Be @("Refusing to use '" + $LinkPath + "', because it is a link. It's in another account's Downloads folder, where a link could lead anywhere, such as to another computer. Give the ISO's path with -" + $Key + "ISOPath, or replace the link with the ISO itself.")
+        (Get-OZOTestState).TestedPaths | Should -Contain $script:DesktopDownloads
+        (Get-OZOTestState).TestedPaths | Should -Not -Contain $LinkPath
+    }
+    It "names the customized ISO when every path is a link" {
+        Add-FakeExplorer -Sid $script:DesktopSid
+        [System.IO.File]::Delete([System.IO.Path]::Combine($script:DesktopDownloads, "OZO-Linux-Lab-Debian.iso"))
+        ForEach ($ISOName in @("OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso", "debian.iso")) { Add-TestJunction -Path ([System.IO.Path]::Combine($script:DesktopDownloads, $ISOName)) -Target $script:RunningDownloads }
+        $Parameters = Get-DefaultParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Invalid")
+        $Results[1].Messages.Count | Should -Be 1
+        $Results[1].Messages[0] | Should -Match ([Regex]::Escape("Refusing to use '" + [System.IO.Path]::Combine($script:DesktopDownloads, "OZO-Linux-Lab-Debian.iso") + "'"))
+    }
+    It "doesn't refuse a link at an ISO's name in the running account's own Downloads" {
+        Add-FakeExplorer -Sid ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        # A junction isn't a file, so the script falls back to the stock ISO, as it always has
+        $LinkPath = [System.IO.Path]::Combine($script:RunningDownloads, "OZO-Linux-Lab-Debian.iso")
+        [System.IO.File]::Delete($LinkPath)
+        Add-TestJunction -Path $LinkPath -Target $script:DesktopDownloads
+        $Stock = [System.IO.Path]::Combine($script:RunningDownloads, "debian.iso")
+        [System.IO.File]::WriteAllText($Stock, "iso")
+        $Parameters = Get-DefaultParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Created")
+        $Results[1].ISOPath | Should -Be $Stock
+    }
+    It "still follows a link in <Case>" -ForEach @(
+        @{ Case = "the running account's own Downloads"; Given = $false }
+        @{ Case = "a path that was given, even in another account's Downloads"; Given = $true }
+    ) {
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        If ($Given -eq $true) {
+            # Another account is signed in, and both given paths go through its linked Downloads
+            Add-FakeExplorer -Sid $script:DesktopSid
+            $LinkPath = $script:DesktopDownloads
+            $Parameters["ServerISOPath"] = [System.IO.Path]::Combine($LinkPath, $script:ISONames[0])
+            $Parameters["ClientISOPath"] = [System.IO.Path]::Combine($LinkPath, $script:ISONames[1])
+        } Else {
+            Add-FakeExplorer -Sid ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+            $LinkPath = $script:RunningDownloads
+        }
+        $Target = $LinkPath + " elsewhere"
+        [System.IO.Directory]::Move($LinkPath, $Target)
+        Add-TestJunction -Path $LinkPath -Target $Target
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.Status | Should -Be @("Created", "Created")
+        $Results.ISOPath | Should -Be @($script:ISONames[0, 1] | ForEach-Object { [System.IO.Path]::Combine($LinkPath, $_) })
+    }
+    It "warns, and still creates the VM, when <File> in <Place> Downloads is marked as downloaded<Extra>" -ForEach @(
+        @{ File = "OZO-AD-Lab-Windows-Server.iso"; Index = 0; VMName = "OZO AD Lab Windows AD Domain Controller"; Place = "another account's"; Extra = "" }
+        @{ File = "OZO-AD-Lab-Windows-Client.iso"; Index = 1; VMName = "OZO AD Lab Windows Client"; Place = "another account's"; Extra = "" }
+        @{ File = "OZO-Linux-Lab-AlmaLinux.iso"; Index = 2; VMName = "OZO Linux Lab AlmaLinux"; Place = "another account's"; Extra = "" }
+        @{ File = "OZO-Linux-Lab-Debian.iso"; Index = 3; VMName = "OZO Linux Lab Debian"; Place = "another account's"; Extra = "" }
+        @{ File = "OZO-Linux-Lab-Debian.iso"; Index = 3; VMName = "OZO Linux Lab Debian"; Place = "the running account's"; Extra = "" }
+        @{ File = "OZO-Linux-Lab-Debian.iso"; Index = 3; VMName = "OZO Linux Lab Debian"; Place = "the running account's"; Extra = ", under -WhatIf" }
+    ) {
+        $Folder = $script:RunningDownloads
+        If ($Place -eq "another account's") {
+            Add-FakeExplorer -Sid $script:DesktopSid
+            $Folder = $script:DesktopDownloads
+        }
+        $Marked = [System.IO.Path]::Combine($Folder, $File)
+        Add-DownloadMark -Path $Marked
+        $Parameters = Get-DefaultParameter -Mode "All"
+        $Status = "Created"
+        If ($Extra -ne "") {
+            $Parameters["WhatIf"] = $true
+            $Status = "Declined"
+        }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.Status | Should -Be (@($Status) * 4)
+        $Results[$Index].ISOPath | Should -Be $Marked
+        @(Get-OZOTestLogMessage -Level Warning) | Should -Be @($VMName + ": the ISO '" + $Marked + "' is marked as downloaded from the internet or another computer. This script doesn't check it, so start the VM only if you trust where the ISO came from.")
+    }
+    It "doesn't warn that an ISO is marked as downloaded when <Case>" -ForEach @(
+        @{ Case = "its path was given"; Status = "Created" }
+        @{ Case = "the VM already exists"; Status = "Skipped" }
+        @{ Case = "the VM's VHDX file already exists"; Status = "Invalid" }
+        @{ Case = "it's a stock ISO, which has its own warning"; Status = "Created" }
+    ) {
+        $Marked = [System.IO.Path]::Combine($script:RunningDownloads, "OZO-Linux-Lab-Debian.iso")
+        $Parameters = Get-DefaultParameter -Mode "Linux"
+        $Warnings = 0
+        If ($Case -eq "its path was given") { $Parameters["DebianISOPath"] = $Marked }
+        If ($Status -eq "Skipped") { (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO Linux Lab Debian" }) }
+        If ($Status -eq "Invalid") { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Parameters.VHDXDir, "OZO Linux Lab Debian.vhdx"), "") }
+        If ($Case -match "stock") {
+            $Stock = [System.IO.Path]::Combine($script:RunningDownloads, "debian.iso")
+            [System.IO.File]::Move($Marked, $Stock)
+            $Marked = $Stock
+            $Warnings = 1
+        }
+        Add-DownloadMark -Path $Marked
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", $Status)
+        @(Get-OZOTestLogMessage -Level Warning).Count | Should -Be $Warnings
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "marked as downloaded"
     }
 }

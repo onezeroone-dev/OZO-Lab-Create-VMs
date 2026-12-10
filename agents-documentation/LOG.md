@@ -2,6 +2,22 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (D25 audited, reviewed and documented)
+
+- Agents: the consultant, Contesta, PaulBlart, Commela.
+- Contesta's audit of D25: green and sound, nothing to close. 367/367 on 7.6.10 and 5.1, PSSA 0.
+- Mutants killed: CD1 existence checked before the link check, CD7 `-Path` for `-LiteralPath` in the mark check, CD8 any stream counts as the mark, CD9 mark warning not exclusive with the stock warning, CD10 refusal always names the customized ISO, CD12 another account's Downloads never noticed, CD14 a missing folder not "no link", CD16 mark logged as Information, CD17 one linked ISO spoils the others.
+- Survived, none worth a test: CD2 stock names checked only without a customized ISO, CD3 Downloads not found treated as another account's, CD4 unreadable Downloads not refused at folder level, CD5 client's `ISOIsDefault` wired to the server's, CD6 AlmaLinux's always true, CD11 equivalent, CD15 a given path that is a link.
+- PaulBlart: D25 is good as it is; A1 and A2 (Info and Low) accepted. `Test-Path` doesn't follow a link at the end of a path (Inferred for a symbolic link to a file); the risk is looking inside a linked folder or opening a linked file.
+- Commela: README, help, script comments, and SECURITY.md (AD VMs' firewall and Remote Desktop; "isolated" corrected, because NAT reaches the LAN). 367/367 on 7 and 5.1.
+
+## 2026-12-10 (D25: links refused, downloaded ISOs warned about; D26: risks accepted)
+
+- Agents: the consultant, Pshelly.
+- D25 built, D26 recorded. 343 to 367 tests, 367/367 on 7 and 5.1, exit 0; PSSA 0 (Information too). 17 of the new tests fail on the old script; the rest pin what mustn't change.
+- 16 mutants (PL = Pshelly), on 7, all killed: PL1 other account never noticed, PL2 always, PL3 Downloads opened before its check, PL4 its check ignored, PL5 only the first ISO name checked, PL6 last link named, PL7 unreadable attributes allowed, PL8 missing file refused, PL9/PL10 download warning for a given path or a VM not created, PL11/PL12 always or never marked, PL13 one ISO left out, PL14 two-account advice, PL15 wrong attribute, PL16 "Looking for" logged for a link.
+- The tests use junctions: a symbolic link to a file needs a privilege.
+
 ## 2026-12-10 (handoff)
 
 - Agents: the consultant, Pshelly, PaulBlart, Contesta, Commela.
