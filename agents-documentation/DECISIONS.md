@@ -144,3 +144,9 @@ supersedes the old one, and note that in the old entry.
 - **Side effect:** `-AD -DebianISOPath x` (a Linux ISO with one switch) now binds towards the `Both` set and fails as a missing mandatory `-Linux`; in an interactive session PowerShell prompts for it rather than erroring at once.
 - **Confirmed (the human, 2026-12-08):** exit 1 applies to single-lab runs too (the OZO 0/1 rule, so a caller gets the same answer however the script was run), and the Linux closing message is approved as written. Commela still reviews its wording.
 - **Amended (the human, 2026-12-08, after Commela's review):** the Linux closing message names only the Linux VMs that were created in this run: both created keeps the approved wording; one created reads "Next, start '<name>' and install it from its ISO at the VM's console." Before, a run that created Debian while AlmaLinux was Skipped told the operator to install AlmaLinux too. The AD message is unchanged: with only the client created, starting the domain controller first is still right.
+
+## D22: The Linux ISO defaults are the customized ISOs, with a fallback to stock; superseding D3's and D7's defaults (2026-12-10)
+
+- **Decision:** `-AlmaLinuxISOPath` and `-DebianISOPath` default to `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso` in Downloads. Only when the parameter wasn't given, a missing customized ISO falls back to the stock file name there (the old default), with a warning; with neither, the VM is Invalid and the message leads with the customized ISO.
+- **Why:** Decided by the human (decision 3 of OZO-Lab-Customize-ISOs' linux-isos plan 1). Those ISOs install by themselves; a stock one doesn't.
+- **How (Pshelly):** each VM decides in `Validate()`, after the check for an existing VM, and warns only if the VM passed every check. So an AD-only run, a Skipped or Invalid VM, and a run whose host checks fail never warn.

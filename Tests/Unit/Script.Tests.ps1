@@ -29,14 +29,14 @@ Describe "Script file" {
     It "spells every return keyword in lowercase" {
         @($script:Tokens | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Return -and $_.Text -cne "return" }).Count | Should -Be 0
     }
-    It "requires elevation, Windows PowerShell 5.1 or later, and OZOFiles 1.1.0 and OZOLogger 1.1.0 or later" {
+    It "requires elevation, Windows PowerShell 5.1 or later, and OZOFiles 1.2.0 and OZOLogger 1.2.1 or later" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
         $Modules = @{}
         ForEach ($Module in $Requirements.RequiredModules) { $Modules[$Module.Name] = $Module.Version }
-        $Modules["OZOFiles"] | Should -Be ([Version]"1.1.0")
-        $Modules["OZOLogger"] | Should -Be ([Version]"1.1.0")
+        $Modules["OZOFiles"] | Should -Be ([Version]"1.2.0")
+        $Modules["OZOLogger"] | Should -Be ([Version]"1.2.1")
     }
     It "doesn't require the OZO module, which the old AD script used only for checks that #Requires -RunAsAdministrator now covers" {
         @($script:Ast.ScriptRequirements.RequiredModules | Where-Object { $_.Name -eq "OZO" }).Count | Should -Be 0
@@ -139,8 +139,8 @@ Describe "Parameters and help" {
     It "defaults <Name> to <Default>, keeping the old scripts' parameter names" -ForEach @(
         @{ Name = "ClientISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso")' }
         @{ Name = "ServerISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Server.iso")' }
-        @{ Name = "AlmaLinuxISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso")' }
-        @{ Name = "DebianISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso")' }
+        @{ Name = "AlmaLinuxISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-AlmaLinux.iso")' }
+        @{ Name = "DebianISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-Debian.iso")' }
         @{ Name = "HyperVSwitch"; Default = '"OZO Lab NAT"' }
         @{ Name = "VHDXDir"; Default = '(Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")' }
     ) {
@@ -266,7 +266,7 @@ Describe "Test seam" {
         $Parameters = New-OZOTestEnvironment -Mode Linux
         $VM = & {
             . $script:ScriptUnderTest @Parameters
-            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso" }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
+            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso"; FallbackISOPath = "" }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
         }
         $VM.OSDiskPath | Should -Be "C:\VHDX\Example.vhdx"
         $VM.DataDiskPaths | Should -Be @("C:\VHDX\Example Data 1.vhdx", "C:\VHDX\Example Data 2.vhdx")

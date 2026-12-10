@@ -24,12 +24,12 @@ This script replaces `ozo-ad-lab-create-vms` and `ozo-linux-lab-create-vms`. If 
 |Virtual TPM|On, with a local key protector|On, with a local key protector|
 |DHCP guard and router guard|Off (this VM is the lab's DHCP server)|On|
 
-The two custom ISOs are built by `ozo-ad-lab-customize-isos`; if someone else built them, they hand them to you. The default paths expect both in your *Downloads* folder.
+The two custom ISOs are built by `ozo-lab-customize-isos`; if someone else built them, they hand them to you. The default paths expect both in your *Downloads* folder.
 
 ### Linux lab
 |Setting|OZO Linux Lab AlmaLinux|OZO Linux Lab Debian|
 |-------|-----------------------|--------------------|
-|Installation ISO|AlmaLinux 10 (boot ISO)|Debian 13 "trixie" (netinst ISO)|
+|Installation ISO|`OZO-Linux-Lab-AlmaLinux.iso` (customized AlmaLinux 10 boot ISO)|`OZO-Linux-Lab-Debian.iso` (customized Debian 13 "trixie" netinst ISO)|
 |Generation|2|2|
 |Virtual processors|4|2|
 |Memory|12 GB, static|4 GB, static|
@@ -73,14 +73,14 @@ The script logs a warning if creating the VMs could leave less than 50 GB free o
 ## Prerequisites
 - A Windows Hyper-V host prepared with `ozo-lab-implement-prerequisites -Installation`, as described in [OZO Lab Part III: Installation Prerequisites](https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/): Hyper-V enabled and the host restarted, and the `OZO Lab NAT` switch created. The script checks both before it creates anything. The Linux lab needs the same host preparation, but not the Active Directory VMs themselves.
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
-- The [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.1.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.1.0 or later.
+- The [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.2.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
 - The installation ISOs:
   - for the Active Directory lab, the two custom ISOs, `OZO-AD-Lab-Windows-Server.iso` and `OZO-AD-Lab-Windows-Client.iso`;
-  - for the Linux lab, the AlmaLinux 10 boot ISO for x86_64, from [the AlmaLinux download page](https://almalinux.org/get-almalinux/), and the Debian 13 netinst ISO for amd64, from [the Debian network install page](https://www.debian.org/distrib/netinst).
+  - for the Linux lab, the two customized ISOs that `ozo-lab-customize-isos` makes, `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso`. You can use stock ISOs instead, but then you install each VM by hand: the AlmaLinux 10 boot ISO for x86_64, from [the AlmaLinux download page](https://almalinux.org/get-almalinux/), and the Debian 13 netinst ISO for amd64, from [the Debian network install page](https://www.debian.org/distrib/netinst).
 
-The default ISO paths are in your *Downloads* folder: `OZO-AD-Lab-Windows-Server.iso` and `OZO-AD-Lab-Windows-Client.iso`, or the vendor file names `AlmaLinux-10.3-x86_64-boot.iso` and `debian-13.8.0-amd64-netinst.iso`. If your files have other names or are somewhere else, pass their paths with the ISO parameters.
+The default ISO paths are these four customized file names in your *Downloads* folder. If a customized Linux ISO isn't there and you don't give that ISO's path, the script looks in the same folder for the stock file, `AlmaLinux-10.3-x86_64-boot.iso` or `debian-13.8.0-amd64-netinst.iso`, and logs a warning that it's using it. If your files have other names or are somewhere else, pass their paths with the ISO parameters.
 
-The AlmaLinux boot ISO installs over the network, so that VM needs internet access through the lab switch during installation; the switch's NAT provides it.
+The AlmaLinux ISO, customized or stock, installs over the network, so that VM needs internet access through the lab switch during installation; the switch's NAT provides it.
 
 ## Installation
 This script is published to the [PowerShell Gallery](https://learn.microsoft.com/powershell/gallery/overview). In an Administrator PowerShell session, run:
@@ -156,8 +156,8 @@ The headings are the parameter set names that `Get-Help` shows. With neither `-A
 |`Linux`|Linux|Creates the Linux lab VMs. Without `-AD`, only these.|Off (with `-AD` also off, both labs are created)|
 |`ClientISOPath`|AD|Specifies the path to the custom Windows client ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Client.iso`|
 |`ServerISOPath`|AD|Specifies the path to the custom Windows Server ISO.|`$Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Server.iso`|
-|`AlmaLinuxISOPath`|Linux|Specifies the path to the AlmaLinux 10 installation ISO.|`$Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso`|
-|`DebianISOPath`|Linux|Specifies the path to the Debian 13 netinst ISO.|`$Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso`|
+|`AlmaLinuxISOPath`|Linux|Specifies the path to the AlmaLinux 10 installation ISO. A path you give is used exactly, without the fallback to the stock ISO.|`$Env:UserProfile\Downloads\OZO-Linux-Lab-AlmaLinux.iso`, or the stock `AlmaLinux-10.3-x86_64-boot.iso` there|
+|`DebianISOPath`|Linux|Specifies the path to the Debian 13 netinst ISO. A path you give is used exactly, without the fallback to the stock ISO.|`$Env:UserProfile\Downloads\OZO-Linux-Lab-Debian.iso`, or the stock `debian-13.8.0-amd64-netinst.iso` there|
 |`HyperVSwitch`|Both|Specifies the name of the Hyper-V switch to connect the VMs to. A name you give is used exactly, without the fallback to `OZO AD Lab NAT`.|`OZO Lab NAT`, or an existing `OZO AD Lab NAT`|
 |`VHDXDir`|Both|Specifies the folder for the VHDX files.|`$Env:ProgramData\Microsoft\Windows\Virtual Hard Disks`|
 |`WhatIf`|Both|Shows what would happen if the script runs. The checks still run, including the VHDX folder writability check, which creates and deletes a temporary file; no VM or VHDX file is created.|Off|
@@ -185,14 +185,14 @@ With the two custom ISOs in your *Downloads* folder, this command creates the do
 ozo-lab-create-vms -Linux
 ```
 
-With both vendor ISOs in your *Downloads* folder under their vendor file names, this command creates the AlmaLinux and Debian VMs.
+With the two customized Linux ISOs in your *Downloads* folder, this command creates the AlmaLinux and Debian VMs.
 
 ### Example 4: Use ISOs from another folder
 ```powershell
 ozo-lab-create-vms -Linux -AlmaLinuxISOPath "D:\ISO\AlmaLinux-10.3-x86_64-boot.iso" -DebianISOPath "D:\ISO\debian-13.8.0-amd64-netinst.iso"
 ```
 
-This command creates the Linux lab VMs from ISOs in `D:\ISO`.
+This command creates the Linux lab VMs from stock ISOs in `D:\ISO`. Because the paths are given, the script doesn't look for other ISOs or warn that these aren't customized.
 
 ### Example 5: Check the host without creating anything
 ```powershell
@@ -219,7 +219,14 @@ The custom ISOs erase the VM's first disk without asking. Boot them only in thes
 The custom ISOs contain Microsoft's evaluation software, and their answer files accept Microsoft's licence terms for you, so Windows Setup doesn't show them. By installing the VMs, you accept those terms. The [OZO Lab README](https://github.com/onezeroone-dev/OZO-Lab#license) says what they cover and how to read them.
 
 ### Linux lab
-Start `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian` in either order, and install each one from its ISO at the VM's console. The closing message names only the Linux VMs created in that run, so a VM that already existed isn't listed. The AlmaLinux boot ISO installs over the network, so that VM needs the lab switch's internet access during installation (see [Prerequisites](#prerequisites)).
+Start `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian` in either order, and install each one from its ISO at the VM's console. The closing message names only the Linux VMs created in that run, so a VM that already existed isn't listed. What you do at the console depends on the ISO:
+
+- **A customized ISO** shows a menu with one entry, waits 60 seconds (press Enter to skip the wait), and then installs by itself.
+- **A stock ISO** shows the distribution's own menu, and you enter the install options by hand. If the script warned that it's using a stock ISO and you'd rather use the customized one, make it with `ozo-lab-customize-isos`, and put it in the VM's DVD drive before you start the VM: `Set-VMDvdDrive -VMName 'OZO Linux Lab Debian' -Path "$Env:UserProfile\Downloads\OZO-Linux-Lab-Debian.iso"`.
+
+The customized ISOs erase the VM's first disk without asking. Boot them only in these VMs, never on a physical computer.
+
+The AlmaLinux ISO, customized or stock, installs over the network, so that VM needs the lab switch's internet access during installation (see [Prerequisites](#prerequisites)).
 
 ## Outputs
 The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeline for each VM, in build-sheet order: the domain controller then the client, then AlmaLinux then Debian.

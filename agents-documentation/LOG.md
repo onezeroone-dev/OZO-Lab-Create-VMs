@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-10 (customized Linux ISOs by default; pins)
+
+- Agents: the consultant, Pshelly.
+- D22 built, and both pins raised. 271/271 on 7 and 5.1. Six mutants, all killed: M1/M2 fall back even when a path is given, M3 warn on an Invalid VM, M4 no warning, M5 wrong distro's fallback, M6 prefer stock.
+
 ## 2026-12-10 (Windows ISO names)
 
 - Agents: the consultant.

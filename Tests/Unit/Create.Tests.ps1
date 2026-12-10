@@ -725,3 +725,141 @@ Describe "Single lab unchanged" {
         @($Results | Where-Object { $_.Status -eq "Invalid" }).Count | Should -Be 1
     }
 }
+
+Describe "Default Linux ISOs" {
+    BeforeEach {
+        Add-OZOTestMock
+        # Reset the exit code, and point the default ISO folder at an empty folder in the TestDrive, so the real Downloads folder is never read
+        $global:LASTEXITCODE = -1
+        $script:SavedUserProfile = $Env:UserProfile
+        $Env:UserProfile = Join-Path -Path $TestDrive -ChildPath ([Guid]::NewGuid().Guid)
+        $script:Downloads = Join-Path -Path $Env:UserProfile -ChildPath "Downloads"
+        $null = New-Item -ItemType Directory -Path $script:Downloads -Force
+        # Get-LinuxParameter function; returns the parameters for a mode without the Linux ISO paths, so their defaults apply
+        Function Get-LinuxParameter {
+            Param ([String]$Mode)
+            $Parameters = New-OZOTestEnvironment -Mode $Mode
+            $Parameters.Remove("AlmaLinuxISOPath")
+            $Parameters.Remove("DebianISOPath")
+            $Parameters
+        }
+        # Add-DownloadsISO function; creates empty ISO files in the fake Downloads folder
+        Function Add-DownloadsISO {
+            Param ([String[]]$Name)
+            ForEach ($File in $Name) { $null = New-Item -ItemType File -Path (Join-Path -Path $script:Downloads -ChildPath $File) }
+        }
+    }
+    AfterEach {
+        $Env:UserProfile = $script:SavedUserProfile
+    }
+    It "-<Mode>: uses the customized ISOs without a warning, even when the stock ISOs are there too" -ForEach @(@{ Mode = "Linux" }, @{ Mode = "All" }, @{ Mode = "Both" }) {
+        Add-DownloadsISO -Name "OZO-Linux-Lab-AlmaLinux.iso", "OZO-Linux-Lab-Debian.iso", "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode $Mode
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        ForEach ($Pair in @(@("OZO Linux Lab AlmaLinux", "OZO-Linux-Lab-AlmaLinux.iso"), @("OZO Linux Lab Debian", "OZO-Linux-Lab-Debian.iso"))) {
+            $Result = Get-Result -Results $Results -VMName $Pair[0]
+            $Result.Status | Should -Be "Created"
+            $Result.ISOPath | Should -Be (Join-Path -Path $script:Downloads -ChildPath $Pair[1])
+        }
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+    It "-<Mode>: falls back to the stock ISOs, with one warning per VM that names both ISOs and says what differs" -ForEach @(@{ Mode = "Linux" }, @{ Mode = "All" }, @{ Mode = "Both" }) {
+        Add-DownloadsISO -Name "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode $Mode
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Warnings = @(Get-OZOTestLogMessage -Level Warning)
+        $Warnings.Count | Should -Be 2
+        $Index = 0
+        ForEach ($Case in @(@("OZO Linux Lab AlmaLinux", "OZO-Linux-Lab-AlmaLinux.iso", "AlmaLinux-10.3-x86_64-boot.iso"), @("OZO Linux Lab Debian", "OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso"))) {
+            $TargetVM = $Case[0]
+            $StockPath = Join-Path -Path $script:Downloads -ChildPath $Case[2]
+            $Result = Get-Result -Results $Results -VMName $TargetVM
+            $Result.Status | Should -Be "Created"
+            $Result.ISOPath | Should -Be $StockPath
+            Should -Invoke -CommandName Add-VMDvdDrive -Times 1 -Exactly -ParameterFilter { $PesterBoundParameters.VMName -eq $TargetVM -and $PesterBoundParameters.Path -eq $StockPath }
+            $Warnings[$Index] | Should -Match ("^" + [Regex]::Escape($TargetVM + ":"))
+            $Warnings[$Index] | Should -Match ([Regex]::Escape("customized ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[1]) + "'"))
+            $Warnings[$Index] | Should -Match ([Regex]::Escape("stock ISO '" + $StockPath + "'"))
+            $Warnings[$Index] | Should -Match "by hand"
+            $Warnings[$Index] | Should -Match "ozo-lab-customize-isos"
+            $Index++
+        }
+    }
+    It "decides for each VM on its own: one customized ISO and one stock ISO give one warning" {
+        Add-DownloadsISO -Name "OZO-Linux-Lab-AlmaLinux.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        @($Results.ISOPath | Split-Path -Leaf) | Should -Be @("OZO-Linux-Lab-AlmaLinux.iso", "debian-13.8.0-amd64-netinst.iso")
+        $Warnings = @(Get-OZOTestLogMessage -Level Warning)
+        $Warnings.Count | Should -Be 1
+        $Warnings[0] | Should -Match "^OZO Linux Lab Debian:"
+    }
+    It "reports Invalid, leading with the customized ISO, when neither ISO exists" {
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        ForEach ($Case in @(@("OZO Linux Lab AlmaLinux", "OZO-Linux-Lab-AlmaLinux.iso", "AlmaLinux-10.3-x86_64-boot.iso"), @("OZO Linux Lab Debian", "OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso"))) {
+            $Result = Get-Result -Results $Results -VMName $Case[0]
+            $Result.Status | Should -Be "Invalid"
+            $Result.ISOPath | Should -Be (Join-Path -Path $script:Downloads -ChildPath $Case[1])
+            ($Result.Messages -join " ") | Should -Be ("Cannot find the ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[1]) + "', which ozo-lab-customize-isos makes, or the stock ISO '" + (Join-Path -Path $script:Downloads -ChildPath $Case[2]) + "'.")
+        }
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+    It "never falls back from a given -<ISOKey>, even one that names the default path" -ForEach @(
+        @{ ISOKey = "AlmaLinuxISOPath"; TargetVM = "OZO Linux Lab AlmaLinux"; File = "OZO-Linux-Lab-AlmaLinux.iso" }
+        @{ ISOKey = "DebianISOPath"; TargetVM = "OZO Linux Lab Debian"; File = "OZO-Linux-Lab-Debian.iso" }
+    ) {
+        Add-DownloadsISO -Name "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Parameters[$ISOKey] = Join-Path -Path $script:Downloads -ChildPath $File
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Result = Get-Result -Results $Results -VMName $TargetVM
+        $Result.Status | Should -Be "Invalid"
+        ($Result.Messages -join " ") | Should -Be ("Cannot find the ISO '" + $Parameters[$ISOKey] + "'.")
+        # The other VM, whose path wasn't given, still falls back
+        ($Results | Where-Object { $_.VMName -ne $TargetVM }).Status | Should -Be "Created"
+        @(Get-OZOTestLogMessage -Level Warning).Count | Should -Be 1
+    }
+    It "doesn't warn about a stock ISO that was given" {
+        $Parameters = New-OZOTestEnvironment -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Created")
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+    It "-AD: never mentions the Linux ISOs" {
+        Add-DownloadsISO -Name "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = New-OZOTestEnvironment -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Created", "Created")
+        ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Linux|stock|customized"
+    }
+    It "doesn't warn about <Case>" -ForEach @(
+        @{ Case = "a VM that already exists"; Status = "Skipped" }
+        @{ Case = "a VM whose VHDX file already exists"; Status = "Invalid" }
+    ) {
+        Add-DownloadsISO -Name "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        # Stop only AlmaLinux from being created
+        If ($Status -eq "Skipped") {
+            (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO Linux Lab AlmaLinux" })
+        } Else {
+            $null = New-Item -ItemType File -Path (Join-Path -Path $Parameters.VHDXDir -ChildPath "OZO Linux Lab AlmaLinux.vhdx")
+        }
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @($Status, "Created")
+        $Warnings = @(Get-OZOTestLogMessage -Level Warning)
+        $Warnings.Count | Should -Be 1
+        $Warnings[0] | Should -Match "^OZO Linux Lab Debian:"
+    }
+    It "doesn't warn when a host check fails" {
+        Add-DownloadsISO -Name "AlmaLinux-10.3-x86_64-boot.iso", "debian-13.8.0-amd64-netinst.iso"
+        (Get-OZOTestState).FeatureState = "Disabled"
+        $Parameters = Get-LinuxParameter -Mode "Linux"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $Results.Status | Should -Be @("Invalid", "Invalid")
+        Get-OZOTestLogMessage -Level Warning | Should -BeNullOrEmpty
+    }
+}

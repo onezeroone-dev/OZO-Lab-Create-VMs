@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-#Requires -Modules @{ModuleName="OZOFiles";ModuleVersion="1.1.0"},@{ModuleName="OZOLogger";ModuleVersion="1.1.0"}
+#Requires -Modules @{ModuleName="OZOFiles";ModuleVersion="1.2.0"},@{ModuleName="OZOLogger";ModuleVersion="1.2.1"}
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
@@ -47,9 +47,9 @@
     .PARAMETER ServerISOPath
     Specifies the path to the custom Windows Server ISO. Used for the AD lab, so not with -Linux alone. The default is $Env:UserProfile\Downloads\OZO-AD-Lab-Windows-Server.iso.
     .PARAMETER AlmaLinuxISOPath
-    Specifies the path to the AlmaLinux 10 installation ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\AlmaLinux-10.3-x86_64-boot.iso.
+    Specifies the path to the AlmaLinux 10 installation ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\OZO-Linux-Lab-AlmaLinux.iso, the customized ISO that ozo-lab-customize-isos makes. If that file doesn't exist, the script uses the stock AlmaLinux-10.3-x86_64-boot.iso in the same folder, if it's there, and logs a warning. A path you give is used exactly, without that fallback.
     .PARAMETER DebianISOPath
-    Specifies the path to the Debian 13 netinst ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\debian-13.8.0-amd64-netinst.iso.
+    Specifies the path to the Debian 13 netinst ISO. Used for the Linux lab, so not with -AD alone. The default is $Env:UserProfile\Downloads\OZO-Linux-Lab-Debian.iso, the customized ISO that ozo-lab-customize-isos makes. If that file doesn't exist, the script uses the stock debian-13.8.0-amd64-netinst.iso in the same folder, if it's there, and logs a warning. A path you give is used exactly, without that fallback.
     .PARAMETER HyperVSwitch
     Specifies the name of the Hyper-V switch to connect the VMs to. By default, the script uses "OZO Lab NAT", or an existing "OZO AD Lab NAT" if only that switch exists. A name you give is used exactly, without that fallback.
     .PARAMETER VHDXDir
@@ -69,7 +69,7 @@
     Creates the two Linux lab VMs with the default ISO paths, switch and VHDX folder.
     .EXAMPLE
     ozo-lab-create-vms -Linux -AlmaLinuxISOPath "D:\ISO\AlmaLinux-10.3-x86_64-boot.iso" -DebianISOPath "D:\ISO\debian-13.8.0-amd64-netinst.iso"
-    Creates the Linux lab VMs from ISOs in D:\ISO.
+    Creates the Linux lab VMs from stock ISOs in D:\ISO.
     .EXAMPLE
     ozo-lab-create-vms -AD -WhatIf
     Runs the checks and shows which VMs would be created, without creating anything.
@@ -85,7 +85,7 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles and OZOLogger modules. The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles module (1.2.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
     Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
@@ -98,8 +98,8 @@ Param (
     [Parameter(Mandatory=$true,ParameterSetName="Linux",HelpMessage="Creates the Linux lab VMs.")][Parameter(Mandatory=$true,ParameterSetName="Both",HelpMessage="Creates the Linux lab VMs.")][Switch]$Linux,
     [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows client ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows client ISO.")][ValidateNotNullOrEmpty()][String]$ClientISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Client.iso"),
     [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="AD",HelpMessage="Specifies the path to the custom Windows Server ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the custom Windows Server ISO.")][ValidateNotNullOrEmpty()][String]$ServerISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-AD-Lab-Windows-Server.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso"),
-    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the AlmaLinux 10 installation ISO.")][ValidateNotNullOrEmpty()][String]$AlmaLinuxISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-AlmaLinux.iso"),
+    [Parameter(Mandatory=$false,ParameterSetName="All",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Linux",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][Parameter(Mandatory=$false,ParameterSetName="Both",HelpMessage="Specifies the path to the Debian 13 netinst ISO.")][ValidateNotNullOrEmpty()][String]$DebianISOPath = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\OZO-Linux-Lab-Debian.iso"),
 
     [Parameter(Mandatory=$false,HelpMessage="Specifies the name of the Hyper-V switch to connect the VMs to.")][ValidateNotNullOrEmpty()][String]$HyperVSwitch = "OZO Lab NAT",
     [Parameter(Mandatory=$false,HelpMessage="Specifies the folder for the VHDX files.")][ValidateNotNullOrEmpty()][String]$VHDXDir = (Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")
@@ -348,6 +348,7 @@ Class OZOLabVM {
     # PROPERTIES: Hidden String Lists
     Hidden [System.Collections.Generic.List[String]] $OwnedFiles = @()
     # PROPERTIES: Strings
+    [String] $FallbackISOPath    = ""
     [String] $HyperVSwitch       = $null
     [String] $ISOPath            = $null
     [String] $Lab                = $null
@@ -375,6 +376,7 @@ Class OZOLabVM {
         $this.VirtualTPM           = $Definition.VirtualTPM
         $this.NetworkGuards        = $Definition.NetworkGuards
         $this.ISOPath              = $Definition.ISOPath
+        $this.FallbackISOPath      = $Definition.FallbackISOPath
         $this.Lab                  = $Lab
         $this.HyperVSwitch         = $HyperVSwitch
         $this.ozoLogger            = $Logger
@@ -391,14 +393,14 @@ Class OZOLabVM {
         If ($Lab -eq "AD") {
             # Lab is AD: dynamic memory with a 512 MB minimum, Secure Boot with the Windows template and a vTPM; the DC is the lab's DHCP server, so its adapter has no DHCP or router guard
             return @(
-                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"] }
-                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"] }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = $ISOPaths["Server"]; FallbackISOPath = "" }
+                [PSCustomObject]@{ VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; DataDiskBytes = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = $ISOPaths["Client"]; FallbackISOPath = "" }
             )
         }
         # Lab is Linux: static memory, because nested hypervisors and the ZFS ARC both work badly with dynamic memory; Secure Boot off, because the distributions don't sign the OpenZFS kernel modules
         return @(
-            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"] }
-            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; DataDiskBytes = 10GB; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["AlmaLinux"]; FallbackISOPath = $ISOPaths["AlmaLinuxFallback"] }
+            [PSCustomObject]@{ VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; DataDiskBytes = 10GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = $ISOPaths["Debian"]; FallbackISOPath = $ISOPaths["DebianFallback"] }
         )
     }
     # METHODS: FullSizeBytes method
@@ -426,11 +428,24 @@ Class OZOLabVM {
             # Return
             return $false
         }
+        # Keep the customized ISO's path for the messages
+        [String] $CustomizedISOPath = $this.ISOPath
         # Determine if the ISO does not exist
         If ((Test-Path -LiteralPath $this.ISOPath -PathType Leaf) -eq $false) {
-            # ISO does not exist; mark the VM invalid
-            $this.Messages.Add(("Cannot find the ISO '" + $this.ISOPath + "'."))
-            $this.Status = "Invalid"
+            # ISO does not exist; determine if there is no fallback (an AD VM, or a path the operator gave)
+            If ([String]::IsNullOrEmpty($this.FallbackISOPath) -eq $true) {
+                # No fallback; mark the VM invalid
+                $this.Messages.Add(("Cannot find the ISO '" + $this.ISOPath + "'."))
+                $this.Status = "Invalid"
+            # ElseIf determine if the fallback, a stock ISO, exists
+            } ElseIf ((Test-Path -LiteralPath $this.FallbackISOPath -PathType Leaf) -eq $true) {
+                # Fallback exists; use it
+                $this.ISOPath = $this.FallbackISOPath
+            } Else {
+                # Neither ISO exists; mark the VM invalid
+                $this.Messages.Add(("Cannot find the ISO '" + $this.ISOPath + "', which ozo-lab-customize-isos makes, or the stock ISO '" + $this.FallbackISOPath + "'."))
+                $this.Status = "Invalid"
+            }
         }
         # Iterate over the disk paths
         ForEach ($Path in $this.DiskPaths()) {
@@ -440,6 +455,11 @@ Class OZOLabVM {
                 $this.Messages.Add(("The VHDX file '" + $Path + "' already exists; move or delete it, or use another -VHDXDir."))
                 $this.Status = "Invalid"
             }
+        }
+        # Determine if the VM validated with the fallback ISO; a VM that can't be created doesn't need the warning
+        If ($this.Status -eq "Pending" -And $this.ISOPath -ne $CustomizedISOPath) {
+            # VM validated with the fallback ISO; warn that it isn't customized
+            $this.ozoLogger.Write(($this.VMName + ": cannot find the customized ISO '" + $CustomizedISOPath + "', so using the stock ISO '" + $this.ISOPath + "'. A stock ISO isn't customized for the lab: it won't install by itself, so you enter the install options by hand at the VM's console. To avoid that, make the customized ISO with ozo-lab-customize-isos first."),"Warning")
         }
         # Return
         return ($this.Status -eq "Pending")
@@ -640,6 +660,16 @@ Class OZOLabVM {
 If ($MyInvocation.InvocationName -ne ".") {
     # Collect the ISO paths for every lab
     [Hashtable] $ISOPaths = @{ Client = $ClientISOPath; Server = $ServerISOPath; AlmaLinux = $AlmaLinuxISOPath; Debian = $DebianISOPath }
+    # Determine if the AlmaLinux ISO path was not given
+    If ($PSBoundParameters.ContainsKey("AlmaLinuxISOPath") -eq $false) {
+        # Path was not given; fall back to the stock ISO if the customized one doesn't exist
+        $ISOPaths["AlmaLinuxFallback"] = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso")
+    }
+    # Determine if the Debian ISO path was not given
+    If ($PSBoundParameters.ContainsKey("DebianISOPath") -eq $false) {
+        # Path was not given; fall back to the stock ISO if the customized one doesn't exist
+        $ISOPaths["DebianFallback"] = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso")
+    }
     # Set the labs from the parameter set: neither switch (the All set) or both switches (the Both set) create both labs
     [String[]] $Labs = @("AD","Linux")
     # Determine if one lab was chosen with -AD or -Linux alone

@@ -2,13 +2,10 @@
 
 Last handoff: 2026-12-10
 
-**2026-12-10:** the default Windows ISOs are `OZO-AD-Lab-Windows-Client.iso`
-and `OZO-AD-Lab-Windows-Server.iso` (256/256 on 7 and 5.1). **Next (Pshelly):**
-the linux-isos plan's step 4 for this repo (OZO-Lab-Customize-ISOs): default
-`-AlmaLinuxISOPath` and `-DebianISOPath` to `OZO-Linux-Lab-AlmaLinux.iso` and
-`OZO-Linux-Lab-Debian.iso` in Downloads, falling back to the stock names with
-a warning, only when the parameter wasn't given. With it, the
-pins in the global `PINS.md` (confirmed by the human).
+**2026-12-10 (Pshelly):** `-AlmaLinuxISOPath` and `-DebianISOPath` default to
+the customized ISOs in *Downloads*, falling back to the stock ones with a
+warning (D22); pins raised to OZOFiles 1.2.0 and OZOLogger 1.2.1. **271/271 on
+7 and 5.1, PSSA 0; Contesta hasn't audited the 15 new tests.**
 
 Part of the OZO Lab rework (decisions and release order:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; cross-repo
@@ -38,20 +35,12 @@ None.
 
 ## Next steps
 
-1. **Done (the human, 2026-12-08):** D21's two points are confirmed. Exit
-   codes apply to single-lab runs too, and the Linux closing message is
-   approved as written.
-2. **Done 2026-12-08:** Commela's docs pass (help, README syntax headings,
-   "Starting the VMs" > "Linux lab", known limitations, licence wording);
-   Pshelly's D21 amendment (the Linux closing message names only the Linux
-   VMs created in the run; 8 tests); 252/252 on 7 and 5.1, PSSA 0.
-   Contesta's gaps then filled by Pshelly (helper `Invoke-LinuxNextStepCase`,
-   Failed/RollbackFailed partner cases): **Contesta 2026-12-08: green and
-   sound, 256/256 on 7 and 5.1, PSSA 0.** Optional (Pshelly, minor): the
-   helper (`Tests\Unit\Create.Tests.ps1:39`) picks next-step lines by
-   wording, so a stray cue in other words or at another level passes;
-   assert the whole log slice between the last `<VMName>: <Status>.` line
-   and "Process complete." instead.
+1. **Contesta** audits D22's tests (the global STATUS has the order).
+2. **Pshelly, small:** the Linux closing message should say a customized ISO
+   installs by itself after 60 seconds and erases the VM's disk (the
+   consultant's recommendation; the human was asked and hasn't answered).
+   Optional, minor: the helper at `Tests\Unit\Create.Tests.ps1:39` picks
+   next-step lines by wording, so a stray cue in other words passes.
 3. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 4. **At release** (after OZO-Lab v2.0.0): CHANGELOG dates, `merge-release`.
@@ -62,6 +51,7 @@ None.
 
 ## Done but unverified
 
+- A run with real customized ISOs (D22).
 - The Linux path of a combined run creating Linux VMs (this host already had
   them).
 - Behaviour on a Windows Server host (DISM `Microsoft-Hyper-V`, per Linny).
