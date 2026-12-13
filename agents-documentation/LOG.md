@@ -2,6 +2,11 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-13 (merge-release 1.0.0)
+
+- Agents: the consultant.
+- Squash-merged PR #1 (b16c388); released v1.0.0 (immutable): https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.0. `development` rebuilt from `main`. Next: the human signs and publishes (OZO-Publish-PowerShell).
+
 ## 2026-12-10 (D25 audited, reviewed and documented)
 
 - Agents: the consultant, Contesta, PaulBlart, Commela.
