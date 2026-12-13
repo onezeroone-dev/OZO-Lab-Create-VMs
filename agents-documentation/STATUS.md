@@ -44,8 +44,9 @@ None.
 
 1. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
-2. **At release** (after OZO-Lab v2.0.0): CHANGELOG dates, `merge-release`.
-   After publishing, check what `Install-Script` pulls in: OZO-Lab D13
+2. **At release:** CHANGELOG dates done (2026-Dec-13) and the JSON lists
+   `ozo-lab-create-vms.ps1` 1.0.0; next `merge-release` as 1.0.0, then the
+   human publishes. After publishing, check what `Install-Script` pulls in: OZO-Lab D13
    found that it installs a script's unversioned required modules at their
    **latest** Gallery version, and an operator who already has an
    SSL.com-signed OZOLogger will be refused a Sectigo-signed one (D20 here).
