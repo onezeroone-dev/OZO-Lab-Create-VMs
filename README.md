@@ -286,7 +286,7 @@ The script also writes its progress, warnings and errors through OZOLogger. Whic
 - With `-Confirm`, the script asks once for each VM that passed its checks.
 
 ### Known limitations
-- The Active Directory lab's VMs have been created with this script on a real host and installed, but the Linux lab's VMs haven't yet, and the live tests haven't been run. The unit tests replace Hyper-V with test doubles and check every setting above; only the live tests and a real run read back what Hyper-V actually creates.
+- Both labs' VMs have been created with this script on a real host and installed (for the Linux lab, every setting above was read back from Hyper-V and matched), but the live tests haven't been run. The unit tests replace Hyper-V with test doubles and check every setting above; only the live tests and a real run read back what Hyper-V actually creates.
 - KVM nested inside Hyper-V isn't supported by Microsoft (see [Why these settings](#why-these-settings)). On the lab host it works, but a KVM guest can stop responding early in its boot unless its `tsc-deadline` processor feature is off: with `virt-install`, use `--cpu host-passthrough,disable=tsc-deadline`.
 
 ## Upgrading from the earlier scripts

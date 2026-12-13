@@ -1,13 +1,21 @@
 # Status
 
-Last handoff: 2026-12-10
+Last handoff: 2026-12-13
+
+**2026-12-13, full rebuild (`ZA-XPS-8940`):** the human deleted all four lab
+VMs and their VHDX files, then a run with no switch, from this repo's
+`development` script and freshly built customized ISOs, created all four.
+**Verified** (Linny, global `FIRST-INSTALL.md` round 5): every Linux VM
+setting read back from Hyper-V matched the README, and both twins installed
+and passed every check; both AD VMs have a vTPM and Secure Boot, and the
+client joined `contoso.com`. README "Known limitations" updated. The exit
+code of that run wasn't reported.
 
 **2026-12-10:** D22 to D25 are built, audited by Contesta (green and sound)
 and documented by Commela: customized Linux ISOs by default, a safe rollback,
 the desktop account's Downloads, links there refused, and a warning for
 downloaded ISOs. D26 records the accepted risks. **367/367 on 7 and 5.1,
-PSSA 0.** PaulBlart reviewed D24 and D25; nothing is left to fix. D25, its
-tests and the docs aren't committed yet.
+PSSA 0.** PaulBlart reviewed D24 and D25; nothing is left to fix.
 
 Part of the OZO Lab rework (decisions and release order:
 `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; cross-repo
@@ -44,12 +52,9 @@ None.
 
 ## Done but unverified
 
-- A run with real customized ISOs (D22).
 - D25 with a real symbolic link to a file or a network share (junctions only).
 - D24's desktop account lookup with a real second account (mocks only). What
   it calls on Windows (`Invoke-CimMethod` under `-WhatIf`) was checked.
-- The Linux path of a combined run creating Linux VMs (this host already had
-  them).
 - Behaviour on a Windows Server host (DISM `Microsoft-Hyper-V`, per Linny).
 
 - Two millisecond races remain in D23 (Low, Contesta): a same-named VM, or its
