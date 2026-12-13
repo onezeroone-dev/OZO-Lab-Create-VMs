@@ -1,9 +1,9 @@
-# Agent documentation: OZO Linux Lab Create VMs
+# Agent documentation: OZO Lab Create VMs
 
-A single PowerShell script, `ozo-linux-lab-create-vms.ps1`, to be published to the PowerShell Gallery. It creates the two Hyper-V Generation 2 VMs for the OZO Linux Lab, `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian`, on the `OZO AD Lab NAT` switch, following the build sheet in `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`. It assumes the Hyper-V environment from the OZO AD Lab's [Part III: Installation Prerequisites](https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/). It's modelled on the sibling OZO-AD-Lab-Create-VMs, raised to the current standards.
+A single PowerShell script to be published to the PowerShell Gallery as `ozo-lab-create-vms`. It creates the Hyper-V VMs for the OZO labs: with `-AD`, the Windows AD domain controller and client; with `-Linux`, `OZO Linux Lab AlmaLinux` and `OZO Linux Lab Debian`; with neither switch, or both, all four (D21). It replaces `OZO-AD-Lab-Create-VMs` and `OZO-Linux-Lab-Create-VMs` (decided by the human 2026-12-05; see DECISIONS D10-D12). Its history was seeded from `OZO-Linux-Lab-Create-VMs` on 2026-12-05; the script is now `ozo-lab-create-vms.ps1`.
 
 These files carry project state between sessions. They're written for an
-agent, but they're readable by the operator. They're maintained by the
+agent, but they're readable by the human. They're maintained by the
 `handoff` skill.
 
 ## Reading order for a new session
@@ -22,10 +22,11 @@ Approved plans are kept in [plans/](plans/), named
 
 - [../README.md](../README.md): user-facing description, VM settings, parameters, output, tests, licence and trademarks.
 - [../CHANGELOG.md](../CHANGELOG.md): release history (1.0.0, unreleased).
-- [../ozo-linux-lab-create-vms.ps1](../ozo-linux-lab-create-vms.ps1): the script, with comment-based help and `PSScriptInfo`.
+- [../ozo-lab-create-vms.ps1](../ozo-lab-create-vms.ps1): the script, with comment-based help and `PSScriptInfo`.
 - [../Tests/](../Tests/): Pester suite (`Unit/`, `Support/`, opt-in `Live/`) and the runner `Invoke-UnitTests.ps1`.
 - Lab plan shared across projects: `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md` (build sheet and decisions; private, don't link it from public docs).
-- Sibling: `~/Git/Orchestrator/OZO-AD-Lab-Create-VMs` (the model for this script).
+- Replaced repos, archived on GitHub 2026-12-09 and no longer cloned: `OZO-AD-Lab-Create-VMs` (the AD settings come from its script) and `OZO-Linux-Lab-Create-VMs` (the seed).
+- OZO Lab global project, decisions and release order: `~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; phase 1 review findings: `REWORK-PHASE1-REVIEW.md` in the same folder.
 
 ## Project handoff rules
 
@@ -40,7 +41,10 @@ anyone new. Commela builds the credits in the repo's root README from this
 list, so keep it accurate and don't remove past contributors.
 
 - Claude (consultant): coordination, decisions with the human, handoff
-- Pshelly: PowerShell script, Pester suite, mutation testing
-- Commela: comments, comment-based help, README and CHANGELOG
-- Contesta: test audit and independent runs
-- Lawra: licensing, copyright and trademark review
+- Pshelly: PowerShell script, Pester suite, mutation testing; merged AD and Linux script (2026-12-05); D21-D24 (to 2026-12-10)
+- PaulBlart: security review (L7 guards); SECURITY.md review (2026-12-05); review of D24's Downloads lookup (2026-12-10)
+- Commela: comments, comment-based help, README and CHANGELOG; merged README and CHANGELOG 1.0.0 (2026-12-05); D24 documentation pass (2026-12-10)
+- Contesta: test audit and independent runs; re-audit of the merged suite, green and sound (2026-12-05); D21-D24 audits (to 2026-12-10)
+- Lawra: licensing, copyright and trademark review; merge licensing review; SECURITY.md and terms wording (2026-12-05)
+- Linny: Hyper-V host, lab networking and Linux VM settings review for the merge (2026-12-05)
+- Dinny: operator-experience and Windows client review for the merge (2026-12-05)

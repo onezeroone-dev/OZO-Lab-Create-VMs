@@ -66,3 +66,121 @@ supersedes the old one, and note that in the old entry.
 - **Decision:** The human skips `Tests/Live` and runs the script for real on `ZA-XPS-8940` after committing. They'll report any issues ("no news is good news"). The boot-ISO edit got a single unit-runner run, not a full audit.
 - **Why:** Decided by the human. The change was minor, and a real run on the lab host exercises the same Hyper-V calls.
 - **Revisit if:** the real run shows a problem. Then run the Live set before the fix ships.
+
+## D9: Checkpoints off from 1.0.1 (2026-12-05)
+
+- **Decision:** From 1.0.1, the script creates both VMs with `-CheckpointType Disabled`, hard-coded, with no switch to restore checkpoints. `-AutomaticCheckpointsEnabled $false` stays. The two VMs already on `ZA-XPS-8940` are left as they are.
+- **Alternatives:** keep Standard checkpoints and one "clean baseline" checkpoint per VM (D4 and the Linux lab build sheet); Disabled by default with an opt-in `-EnableCheckpoints` switch; changing the existing VMs with `Set-VM` now.
+- **Why:** Decided by the human. The lab is rebuilt rather than rolled back, as with the AD lab VMs and the RPMBuild VMs, which all have checkpoints disabled. No switch means no extra public parameter to support. Supersedes D4's "the lab wants one deliberate baseline checkpoint" (D4's "automatic checkpoints off" still holds). Prompted by finding the AlmaLinux VM set to Production checkpoints on 2026-12-05, which doesn't match the script.
+- **Revisit if:** rebuilding and reinstalling becomes too slow for destructive tests.
+
+## D10: Merge the AD and Linux create-VMs scripts into this repo (2026-12-05)
+
+- **Decision:** `OZO-AD-Lab-Create-VMs` and `OZO-Linux-Lab-Create-VMs` are replaced by this repo, `OZO-Lab-Create-VMs`, publishing `ozo-lab-create-vms` with two mutually exclusive switches, `-AD` and `-Linux`. History seeded from `OZO-Linux-Lab-Create-VMs` (`main` and `development`), which has the tests and the newer structure.
+- **Alternatives:** keep two repos; seed from the AD repo; start without history.
+- **Why:** Decided by the human: one codebase to maintain instead of two. Seeding from the Linux repo was the consultant's suggestion, approved by the human to avoid reworking his older code.
+- **Revisit if:** the two labs' VM needs diverge so far that one script becomes harder to maintain than two.
+
+## D11: Switch name "OZO Lab NAT", finding an existing "OZO AD Lab NAT" (2026-12-05)
+
+- **Decision:** Shared lab pieces are renamed "OZO Lab"; the default switch becomes `OZO Lab NAT`, and when `-HyperVSwitch` isn't given, an existing `OZO AD Lab NAT` is found and used. AD-only names keep "AD" (VM names, `OZO-AD-Lab-*.iso`). Supersedes D1's default switch name. The exact rule when both switches exist is still open (STATUS.md).
+- **Why:** Decided by the human, so the names make sense whether an operator adopts the AD lab, the Linux lab or both, and existing labs (including `ZA-XPS-8940`'s) keep working.
+- **Revisit if:** the switch is migrated on every known host.
+
+## D12: The old Gallery script is frozen, not shimmed (2026-12-05)
+
+- **Decision:** `ozo-ad-lab-create-vms` 1.1.0 stays on the Gallery unchanged; its repo gets a deprecation notice and is archived (never deleted or renamed: its Gallery metadata links to it). No shim calls the new script.
+- **Alternatives:** a final version of the old script that warns and calls `ozo-lab-create-vms -AD`.
+- **Why:** Decided by the human. The old script keeps working as it is; only the old customization prerequisites script breaks at the OZO-AD-Lab rename, and that isn't this repo.
+- **Revisit if:** Gallery users report trouble moving to the new name.
+
+## D13: Both switches existing is an error (2026-12-05)
+
+- **Decision:** When `-HyperVSwitch` isn't given and both `OZO Lab NAT` and `OZO AD Lab NAT` exist, every VM is Invalid with "Choose one with -HyperVSwitch". Supersedes Contesta's case 3 ("expect new") and completes D11.
+- **Why:** Decided by the human. Both can only exist if someone made one by hand.
+
+## D14: No OZO module dependency and no interactive check (2026-12-05)
+
+- **Decision:** The merged script doesn't port the old AD script's OZO module dependency or its user-interactive check.
+- **Why:** Pshelly's phase 1 recommendation, confirmed by the human on 2026-12-05.
+
+## D15: VM sizes unchanged; DHCP and router guards on every VM but the DC (2026-12-05)
+
+- **Decision:** VM sizes stay as they were (DC 1 vCPU, dynamic 512 MB-2 GB; client 2 vCPU, up to 4 GB). Every VM gets DHCP guard and router guard On except the DC, where they're Off (PaulBlart L7).
+- **Why:** The human: the lab likely runs on desktop-grade hardware. L7 stops lab VMs posing as DHCP servers or routers.
+- **Open:** Linny to confirm the guards are safe on `OZO Linux Lab AlmaLinux` with nested KVM and MAC spoofing; bridged nested guests running DHCP or routing would be blocked.
+
+## D16: Version 2.0.0 (2026-12-05)
+
+- **Decision:** The first release of `ozo-lab-create-vms` is 2.0.0, superseding the earlier "start at 1.0.0" decision.
+- **Why:** Decided by the human: a major version signals to 1.x operators that they may need to start from the beginning.
+
+## D17: Version 1.0.0, superseding D16 (2026-12-05)
+
+- **Decision:** The first release of `ozo-lab-create-vms` is 1.0.0.
+- **Why:** The human's final version plan (global OVERVIEW.md, "Versions, final"): only the OZO-Lab release takes v2.0.0, as the signal for the whole lab; new software starts at 1.0.0 and updated software gets a minor bump.
+
+## D18: Sonic Healthcare USA thanks restored, superseding D6 (2026-12-05)
+
+- **Decision:** The README's Acknowledgements thank Sonic Healthcare USA again, in the same wording as the other OZO Lab repos.
+- **Why:** This merged script carries the AD code of `OZO-AD-Lab-Create-VMs`, whose README thanked Sonic. The human decided on 2026-12-05 that the lab's READMEs keep the thanks: the lab's first iteration was the human's work on Sonic's time, and the first OZO release was derived from it. The human holds Sonic's written permission to republish generalized work; Lawra reviewed it and downgraded her ownership concern to a note (global OVERVIEW.md, "Licensing, after Lawra's step 4 pass"). D6's reason, a script written wholly on the human's own time, applied to the Linux-only script.
+- **Revisit if:** Sonic raises a claim, or the thanks wording needs to change.
+
+## D19: Closing message start order (2026-12-05)
+
+- **Decision:** After creating the AD VMs, the script says to start the domain controller and then the client, or both together, because the client waits up to 45 minutes for the domain controller. This matches the OZO-Lab README and this repo's README and help.
+- **Why:** Commela found the old message ("wait until its setup finishes") disagreed with the agreed docs; Pshelly changed it. Not an operator-flow change: both orders were always safe.
+
+## D20: `.EXTERNALMODULEDEPENDENCIES` is empty (2026-12-05)
+
+- **Decision:** The PSScriptInfo field is empty; `#Requires` alone declares OZOFiles and OZOLogger. A PSScriptInfo test pins both.
+- **Why:** Publish-Script leaves out modules listed in that field, so `Install-Script` wouldn't install them for operators. Both modules are in the PowerShell Gallery (`Find-Module`, 2026-12-05). Found by Pshelly; same fix in Implement-Prerequisites (its D18).
+- **Revisit if:** the script depends on a module that isn't in the PowerShell Gallery.
+
+## D21: No switch, or both switches, creates both labs; superseding D10's exclusivity (2026-12-07)
+
+- **Decision:** With neither `-AD` nor `-Linux`, or with both, the script creates all four VMs. `-AD` or `-Linux` alone behaves as before. Parameter sets: `All` (default, no switch, every ISO parameter), `Both` (`-AD -Linux`, every ISO parameter), `AD`, `Linux`. In a combined run each VM is validated on its own, so a lab with a missing ISO doesn't stop the other lab; host checks still stop everything. The closing message gives the AD start order (D19) when AD VMs were created, and a Linux next step when Linux VMs were. The script exits 1 if any VM is Invalid, Failed or RollbackFailed, else 0, in every mode. Supersedes the "mutually exclusive" part of D10; the merge itself stands.
+- **Why:** Decided by the human: the convenience of one run building everything. Exit codes follow the OZO convention (0 success, 1 any failure); the script had no exit code before.
+- **Side effect:** `-AD -DebianISOPath x` (a Linux ISO with one switch) now binds towards the `Both` set and fails as a missing mandatory `-Linux`; in an interactive session PowerShell prompts for it rather than erroring at once.
+- **Confirmed (the human, 2026-12-08):** exit 1 applies to single-lab runs too (the OZO 0/1 rule, so a caller gets the same answer however the script was run), and the Linux closing message is approved as written. Commela still reviews its wording.
+- **Amended (the human, 2026-12-08, after Commela's review):** the Linux closing message names only the Linux VMs that were created in this run: both created keeps the approved wording; one created reads "Next, start '<name>' and install it from its ISO at the VM's console." Before, a run that created Debian while AlmaLinux was Skipped told the operator to install AlmaLinux too. The AD message is unchanged: with only the client created, starting the domain controller first is still right.
+
+## D22: The Linux ISO defaults are the customized ISOs, with a fallback to stock; superseding D3's and D7's defaults (2026-12-10)
+
+- **Decision:** `-AlmaLinuxISOPath` and `-DebianISOPath` default to `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso` in Downloads. Only when the parameter wasn't given, a missing customized ISO falls back to the stock file name there (the old default), with a warning; with neither, the VM is Invalid and the message leads with the customized ISO.
+- **Why:** Decided by the human (decision 3 of OZO-Lab-Customize-ISOs' linux-isos plan 1). Those ISOs install by themselves; a stock one doesn't.
+- **How (Pshelly):** each VM decides in `Validate()`, after the check for an existing VM, and warns only if the VM passed every check. So an AD-only run, a Skipped or Invalid VM, and a run whose host checks fail never warn.
+
+## D23: Rollback removes only the VM this run created (2026-12-10)
+
+- **Decision:** Just before New-VM, the script lists the VMs again and stops (Failed) if one has the lab name. Rollback removes nothing unless New-VM was called; then it removes the VM with the Id that New-VM returned. If New-VM failed, there's no Id, so it removes the VM with the name, unless more than one has it (RollbackFailed, nothing removed).
+- **Why:** A VM that appeared after validation (a second run, or a `-Confirm` prompt left waiting) was removed by rollback, even when this run had created nothing. Found by Contesta. Hyper-V allows duplicate names, so the Id is the only safe key.
+
+## D24: Desktop account's Downloads, short stock ISO names, Linux erase warning, true rollback message; amending D21 and D22 (2026-12-10)
+
+Approved by the human on 2026-12-10; details marked (Pshelly) were chosen while building.
+
+- **Downloads:** an ISO path that isn't given is looked for in the Downloads folder of the account signed in to the desktop, found as OZO-Lab-Customize-ISOs finds it (owner of this session's `explorer.exe`, then its profile). **Why:** that's where Customize-ISOs saves the ISOs, and elevating with a separate admin account missed them. Unknown account: the running account's Downloads, silently. No such folder: the same, with a warning. Two accounts: Customize-ISOs refuses to run; here only a VM whose path wasn't given is Invalid (Pshelly), so given paths and existing VMs aren't affected. When every path is given, nothing is looked up.
+- **No `Param()` defaults for the four ISO paths** (Pshelly): they depend on the desktop account, so `Main.ResolveISOPaths` sets them.
+- **Stock fallback order:** customized, original pinned name, then `almalinux.iso` or `debian.iso` (the names Customize-ISOs uses).
+- **Linux closing message:** ends with a caution that a customized ISO installs by itself after 60 seconds and erases the VM's first disk, and that a stock ISO erases nothing until options are entered. One text for both, because a given path could be either. Checked against OZO-Lab's `Builds`: only `sda` is erased; data disks are kept.
+- **Rollback message:** "Rolled back: removed <the VM and/or the VHDX files> this run created."; "Nothing to roll back: ..." when there was nothing; "Rolled back in part: ..." when some VHDX files couldn't be deleted; and the VM-removal failure no longer lists VHDX files when there are none.
+
+## D25: The human's answers to D24's open questions (2026-12-10)
+
+- **Links in another account's Downloads (PaulBlart's F1, F2): refused.** Only when the Downloads folder belongs to another account and the ISO's path wasn't given. Before any `Test-Path`, `[IO.File]::GetAttributes()` checks Downloads and every name the ISO could have, stock names included; a reparse point makes the VM Invalid, with no fall-through. **Why:** the desktop account could lead an elevated run to a network share (leaking the admin's NetNTLM response) or any local file.
+  - (Pshelly) A path whose attributes can't be read is refused too; a missing one isn't a link. A linked Downloads doesn't fall back to the running account's. Existing VMs are still Skipped. A link at a stock name is refused even when the customized ISO is there, because the check comes first.
+  - **Left over:** the check runs once, at the start; a link swapped in later is the same kind of race as I1.
+- **A downloaded ISO (F3): warn, don't ask.** An ISO found under a customized ISO's default name that carries `Zone.Identifier` logs a warning; the VM is still created. Worded like OZO-Lab-Customize-ISOs D16 (F4). Any account's Downloads; not for a given path, a stock ISO, or a VM that won't be created.
+- **Accepted:** an ISO swapped before first boot (I1), and the desktop account stalling a run (I3).
+- **No second place to look:** the elevated account's Downloads isn't searched when the desktop account's lacks the ISO.
+- **Two accounts running File Explorer:** VMs whose ISO path wasn't given stay Invalid (D24), pinned by "reports every VM Invalid ... two accounts" and the test after it.
+- **A Downloads folder moved out of the profile isn't found:** left as it is; give the paths.
+
+## D26: Published risks accepted (2026-12-10)
+
+- **Decision:** the human accepts the OZO Lab's published risks. The ones this script causes or takes part in:
+  - **VMs reach the LAN through NAT:** this script connects them to `OZO Lab NAT` (the switch is OZO-Lab-Implement-Prerequisites').
+  - **ISOs erase the first disk without asking:** this script makes one each VM's first boot device, but never starts a VM. The erasing is OZO-Lab-Customize-ISOs' and OZO-Lab's.
+  - **Secure Boot off on the Linux VMs:** set here, because the distributions don't sign the OpenZFS modules.
+- **Not this script's:** the AD VMs' firewall off and RDP on (accepted too) are set by OZO-Lab's builds.

@@ -1,8 +1,40 @@
-# Status: resume here
+# Status
 
-Last handoff: 2026-12-04
+Last handoff: 2026-12-13
 
-Version 1.0.0 is done. Contesta's final audit verdict on 2026-12-04 was "Green and sound": 102/102 unit tests on PowerShell 7.6.10 and 5.1, with 22/22 mutations caught. On 2026-12-04 the human ran the script for real on `ZA-XPS-8940`, and it "worked great". Both VMs exist and match the build sheet (read-only `Get-VM` check by the consultant: Gen 2, 4 vCPU/12 GB static and 2 vCPU/4 GB static, Standard checkpoints, automatic checkpoints off, nested virtualization on AlmaLinux only). The human is merging and publishing 1.0.0 to the PowerShell Gallery.
+**2026-12-13, full rebuild (`ZA-XPS-8940`):** the human deleted all four lab
+VMs and their VHDX files, then a run with no switch, from this repo's
+`development` script and freshly built customized ISOs, created all four.
+**Verified** (Linny, global `FIRST-INSTALL.md` round 5): every Linux VM
+setting read back from Hyper-V matched the README, and both twins installed
+and passed every check; both AD VMs have a vTPM and Secure Boot, and the
+client joined `contoso.com`. README "Known limitations" updated. The exit
+code of that run wasn't reported.
+
+**2026-12-10:** D22 to D25 are built, audited by Contesta (green and sound)
+and documented by Commela: customized Linux ISOs by default, a safe rollback,
+the desktop account's Downloads, links there refused, and a warning for
+downloaded ISOs. D26 records the accepted risks. **367/367 on 7 and 5.1,
+PSSA 0.** PaulBlart reviewed D24 and D25; nothing is left to fix.
+
+Part of the OZO Lab rework (decisions and release order:
+`~/Git/Orchestrator/claude/global-projects/ozo-lab/OVERVIEW.md`; cross-repo
+next steps: that folder's `STATUS.md`). This repo holds
+`ozo-lab-create-vms.ps1` **1.0.0** (D17), replacing `OZO-AD-Lab-Create-VMs`
+(Gallery 1.1.0) and `OZO-Linux-Lab-Create-VMs`.
+
+**D21 (2026-12-07, the human):** no switch, or `-AD -Linux` together,
+creates both labs; one switch alone works as before. Each VM is checked on
+its own, so a missing ISO for one lab doesn't stop the other; the run exits
+1 if any VM is Invalid, Failed or RollbackFailed, else 0. `.gitattributes`
+added (CRLF).
+
+**Build test, 2026-12-07/08 (`ZA-XPS-8940`):** **Verified**: `-AD` created
+both AD VMs, and a run with no switch created the missing AD VMs and skipped
+the existing Linux VMs. Both AD VMs installed and the client joined.
+
+**Tests:** `pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1` and the 5.1
+equivalent, unelevated. Details in [KNOWLEDGE.md](KNOWLEDGE.md).
 
 ## Blocker
 
@@ -10,16 +42,27 @@ None.
 
 ## Next steps
 
-1. Nothing pending in this repo. If a bug is reported, fix it with Pshelly, add a unit test that fails on the old code, run the Live set (command in KNOWLEDGE.md, elevated, with the human's go-ahead), and bump the version and CHANGELOG while keeping backwards compatibility (see Project handoff rules in README.md).
-2. The lab itself continues in `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`: OS installs, then Linny's setup.
+1. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
+   a throwaway VM; ask the human first).
+2. **At release:** CHANGELOG dates done (2026-Dec-13) and the JSON lists
+   `ozo-lab-create-vms.ps1` 1.0.0; next `merge-release` as 1.0.0, then the
+   human publishes. After publishing, check what `Install-Script` pulls in: OZO-Lab D13
+   found that it installs a script's unversioned required modules at their
+   **latest** Gallery version, and an operator who already has an
+   SSL.com-signed OZOLogger will be refused a Sectigo-signed one (D20 here).
 
 ## Done but unverified
 
-- The `Tests/Live` set has never been run; the human's real run stood in for it (D8).
-- The elevation refusals were verified only by flipping the condition in a copy.
-- The stubs used when the Hyper-V module is missing are untested on a machine without Hyper-V.
+- D25 with a real symbolic link to a file or a network share (junctions only).
+- D24's desktop account lookup with a real second account (mocks only). What
+  it calls on Windows (`Invoke-CimMethod` under `-WhatIf`) was checked.
+- Behaviour on a Windows Server host (DISM `Microsoft-Hyper-V`, per Linny).
+
+- Two millisecond races remain in D23 (Low, Contesta): a same-named VM, or its
+  VHDX, that appears between the last check and `New-VM`, can be removed if
+  `New-VM` then fails.
+- `Remove-VM -VM` on a real VM (mocks only).
 
 ## Open questions
 
-- **For PaulBlart:** MAC spoofing on the AlmaLinux VM's port of the shared `OZO AD Lab NAT` switch, which the AD lab DC also uses. Review it as part of the Linux lab's planned security review.
-- **Family-wide (not this repo):** the inconsistent `.COPYRIGHT` wording across OZO scripts and modules, and the copied Sonic Healthcare "work product" line in sibling READMEs. Lawra offered to write one family LICENSING decision. Details are in KNOWLEDGE.md.
+None; the last ones are answered in D25 and D26.

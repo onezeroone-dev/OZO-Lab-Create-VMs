@@ -1,6 +1,6 @@
 BeforeAll {
     # Get the script path; parse it and read its text
-    $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-linux-lab-create-vms.ps1")).ProviderPath
+    $script:ScriptPath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-create-vms.ps1")).ProviderPath
     $script:Tokens = $null
     $script:ParseErrors = $null
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:ScriptPath, [ref]$script:Tokens, [ref]$script:ParseErrors)
@@ -29,34 +29,44 @@ Describe "Script file" {
     It "spells every return keyword in lowercase" {
         @($script:Tokens | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Return -and $_.Text -cne "return" }).Count | Should -Be 0
     }
-    It "requires elevation, Windows PowerShell 5.1 or later, and OZOFiles 1.1.0 and OZOLogger 1.1.0 or later" {
+    It "requires elevation, Windows PowerShell 5.1 or later, and OZOFiles 1.2.0 and OZOLogger 1.2.1 or later" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
         $Modules = @{}
         ForEach ($Module in $Requirements.RequiredModules) { $Modules[$Module.Name] = $Module.Version }
-        $Modules["OZOFiles"] | Should -Be ([Version]"1.1.0")
-        $Modules["OZOLogger"] | Should -Be ([Version]"1.1.0")
+        $Modules["OZOFiles"] | Should -Be ([Version]"1.2.0")
+        $Modules["OZOLogger"] | Should -Be ([Version]"1.2.1")
     }
-    It "doesn't require the OZO module, which the script doesn't use" {
+    It "doesn't require the OZO module, which the old AD script used only for checks that #Requires -RunAsAdministrator now covers" {
         @($script:Ast.ScriptRequirements.RequiredModules | Where-Object { $_.Name -eq "OZO" }).Count | Should -Be 0
+        $script:Text | Should -Not -Match 'Get-OZOUserInteractive|Test-OZOLocalAdministrator|Test-OZOHyperVAdministrator'
     }
     It "sets strict mode" {
         $script:Text | Should -Match '(?m)^Set-StrictMode -Version Latest'
     }
     It "passes -WhatIf:`$false to Test-OZOPath, because -WhatIf run with powershell.exe -File otherwise reaches the module function and the writability check fails" {
-        # A mock can't tell -WhatIf:$false from no -WhatIf, so check the call in the source
+        # The Test-OZOPath mock takes no notice of -WhatIf, so check the call in the source
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Node.GetCommandName() -eq "Test-OZOPath" }, $true))
         $Calls.Count | Should -Be 1
         $WhatIfArgument = $Calls[0].CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "WhatIf" }
         $WhatIfArgument.Argument.Extent.Text | Should -Be '$false'
     }
-    It "passes -ErrorAction Stop to every Hyper-V, Dism, PSDrive, Split-Path and Remove-Item call, so Try/Catch sees non-terminating errors" {
-        $HyperVCommands = @("Get-VM", "New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService", "Remove-VM", "Get-VMSwitch")
-        $Checked = @($HyperVCommands + @("Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
+    It "passes -WhatIf:`$false and -Confirm:`$false to Invoke-CimMethod, which otherwise returns nothing under -WhatIf, so the script would look in the wrong Downloads folder, and prompts under -Confirm" {
+        # The Invoke-CimMethod mock obeys -WhatIf, so the "under -WhatIf" test in Create.Tests.ps1 covers that half too, but no test reaches -Confirm; check both in the source
+        $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Node.GetCommandName() -eq "Invoke-CimMethod" }, $true))
+        $Calls.Count | Should -Be 1
+        ForEach ($Name in @("WhatIf", "Confirm")) {
+            $Argument = $Calls[0].CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq $Name }
+            $Argument.Argument.Extent.Text | Should -Be '$false' -Because $Name
+        }
+    }
+    It "passes -ErrorAction Stop to every Hyper-V, Dism, CIM, PSDrive, Split-Path and Remove-Item call, so Try/Catch sees non-terminating errors" {
+        $HyperVCommands = @("Get-VM", "New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService", "Remove-VM", "Get-VMSwitch")
+        $Checked = @($HyperVCommands + @("Get-CimInstance", "Invoke-CimMethod", "Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Checked -contains $Node.GetCommandName() }, $true))
-        # Expect 19 calls: each listed command once, and Get-VM twice
-        $Calls.Count | Should -Be 19
+        # Expect 27 calls: each listed command once, except Get-VM (validate, create and roll back) three times, and Get-CimInstance (processes and profiles), Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice
+        $Calls.Count | Should -Be 27
         ForEach ($Call in $Calls) {
             $ErrorAction = $Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "ErrorAction" }
             $Index = [Array]::IndexOf($Call.CommandElements, $ErrorAction)
@@ -65,10 +75,14 @@ Describe "Script file" {
     }
     It "calls Get-VM and Get-VMSwitch without -Name, which would treat the name as a wildcard pattern" {
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and @("Get-VM", "Get-VMSwitch") -contains $Node.GetCommandName() }, $true))
-        $Calls.Count | Should -Be 3
+        $Calls.Count | Should -Be 4
         ForEach ($Call in $Calls) {
             @($Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "Name" }).Count | Should -Be 0
         }
+    }
+    It "never names integration services, whose display names are localized" {
+        $script:Text | Should -Not -Match 'Enable-VMIntegrationService -VMName'
+        $script:Text | Should -Not -Match '"Guest Service Interface"'
     }
     It "never uses Invoke-Expression" {
         $script:Text | Should -Not -Match 'Invoke-Expression|\biex\b'
@@ -76,69 +90,179 @@ Describe "Script file" {
 }
 
 Describe "PSScriptInfo" {
-    It "has version 1.0.0 and the project GUID" {
+    It "has version 1.0.0 and its own GUID, not the old scripts' GUIDs" {
         $script:Text | Should -Match '\.VERSION 1\.0\.0'
-        $script:Text | Should -Match '\.GUID 15911562-b8c2-4cdc-bd8c-cdbe3265f746'
+        $script:Text | Should -Match '\.GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2'
+        $script:Text | Should -Not -Match '15911562-b8c2-4cdc-bd8c-cdbe3265f746|e2071482-27a4-415c-b3db-43d5351d24bb'
     }
-    It "points <_> at the OZO-Linux-Lab-Create-VMs repository" -ForEach @("LICENSEURI", "PROJECTURI", "RELEASENOTES") {
-        $script:Text | Should -Match ("\." + $_ + " https://github\.com/onezeroone-dev/OZO-Linux-Lab-Create-VMs")
+    It "points <_> at the OZO-Lab-Create-VMs repository" -ForEach @("LICENSEURI", "PROJECTURI", "RELEASENOTES") {
+        $script:Text | Should -Match ("(?m)\." + $_ + " https://github\.com/onezeroone-dev/OZO-Lab-Create-VMs(/\S*)?\r?$")
     }
     It "has the author, company and copyright lines" {
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.COMPANYNAME One Zero One'
-        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (c) 2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).') + '\r?$')
+        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).') + '\r?$')
+    }
+    It "leaves .EXTERNALMODULEDEPENDENCIES empty, because the modules are in the PowerShell Gallery and #Requires carries them" {
+        # Publish-Script leaves the modules named in .EXTERNALMODULEDEPENDENCIES out of the published dependencies, so Install-Script wouldn't install them
+        $Field = @($script:Text -split '\r?\n' | Where-Object { $_ -match '^\s*\.EXTERNALMODULEDEPENDENCIES\b' })
+        $Field.Count | Should -Be 1
+        $Field[0].Trim() | Should -BeExactly ".EXTERNALMODULEDEPENDENCIES"
+        # Every module the script needs must then be in #Requires, which is where Publish-Script reads the dependencies from
+        @($script:Ast.ScriptRequirements.RequiredModules.Name | Sort-Object) | Should -Be @("OZOFiles", "OZOLogger")
     }
 }
 
 Describe "Parameters and help" {
     BeforeAll {
         $script:Help = Get-Help -Name $script:ScriptUnderTest -Full
+        $script:Command = Get-Command -Name $script:ScriptUnderTest
         $script:ParamBlock = $script:Ast.ParamBlock
     }
-    It "supports ShouldProcess with ConfirmImpact Medium" {
+    It "supports ShouldProcess with ConfirmImpact Medium and defaults to the All parameter set, which creates both labs" {
         $Binding = $script:ParamBlock.Attributes | Where-Object { $_.TypeName.Name -eq "CmdletBinding" }
         ($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "SupportsShouldProcess" }).Argument.Extent.Text | Should -Be '$true'
         ($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "ConfirmImpact" }).Argument.Value | Should -Be "Medium"
+        ($Binding.NamedArguments | Where-Object { $_.ArgumentName -eq "DefaultParameterSetName" }).Argument.Value | Should -Be "All"
     }
-    It "defaults <Name> to <Default>" -ForEach @(
-        @{ Name = "AlmaLinuxISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\AlmaLinux-10.3-x86_64-boot.iso")' }
-        @{ Name = "DebianISOPath"; Default = '(Join-Path -Path $Env:UserProfile -ChildPath "Downloads\debian-13.8.0-amd64-netinst.iso")' }
-        @{ Name = "HyperVSwitch"; Default = '"OZO AD Lab NAT"' }
+    It "has exactly the All, AD, Both and Linux parameter sets, with the switches mandatory where they appear" {
+        @($script:Command.ParameterSets.Name | Sort-Object) | Should -Be @("AD", "All", "Both", "Linux")
+        ForEach ($Pair in @(@("AD", "AD"), @("Linux", "Linux"), @("Both", "AD"), @("Both", "Linux"))) {
+            $Parameter = ($script:Command.ParameterSets | Where-Object { $_.Name -eq $Pair[0] }).Parameters | Where-Object { $_.Name -eq $Pair[1] }
+            $Parameter.IsMandatory | Should -BeTrue -Because ($Pair -join ":")
+        }
+        @(($script:Command.ParameterSets | Where-Object { $_.Name -eq "All" }).Parameters.Name | Where-Object { @("AD", "Linux") -contains $_ }).Count | Should -Be 0
+    }
+    It "puts <Name> in <Sets>" -ForEach @(
+        @{ Name = "AD"; Sets = "AD,Both" }
+        @{ Name = "Linux"; Sets = "Both,Linux" }
+        @{ Name = "ClientISOPath"; Sets = "AD,All,Both" }
+        @{ Name = "ServerISOPath"; Sets = "AD,All,Both" }
+        @{ Name = "AlmaLinuxISOPath"; Sets = "All,Both,Linux" }
+        @{ Name = "DebianISOPath"; Sets = "All,Both,Linux" }
+        @{ Name = "HyperVSwitch"; Sets = "AD,All,Both,Linux" }
+        @{ Name = "VHDXDir"; Sets = "AD,All,Both,Linux" }
+    ) {
+        (@($script:Command.ParameterSets | Where-Object { $_.Parameters.Name -contains $Name } | ForEach-Object { $_.Name } | Sort-Object) -join ",") | Should -Be $Sets
+    }
+    It "defaults <Name> to <Default>, keeping the old scripts' parameter names" -ForEach @(
+        @{ Name = "HyperVSwitch"; Default = '"OZO Lab NAT"' }
         @{ Name = "VHDXDir"; Default = '(Join-Path -Path $Env:ProgramData -ChildPath "Microsoft\Windows\Virtual Hard Disks")' }
     ) {
         $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
         $Parameter.DefaultValue.Extent.Text | Should -Be $Default
     }
-    It "has a synopsis, a description with the prerequisites URL, examples, inputs, outputs, links and notes" {
+    It "has no parameter default for <Name>, and its help gives the default folder and file names that the script uses" -ForEach @(
+        @{ Name = "ClientISOPath"; Files = @("OZO-AD-Lab-Windows-Client.iso") }
+        @{ Name = "ServerISOPath"; Files = @("OZO-AD-Lab-Windows-Server.iso") }
+        @{ Name = "AlmaLinuxISOPath"; Files = @("OZO-Linux-Lab-AlmaLinux.iso", "AlmaLinux-10.3-x86_64-boot.iso", "almalinux.iso") }
+        @{ Name = "DebianISOPath"; Files = @("OZO-Linux-Lab-Debian.iso", "debian-13.8.0-amd64-netinst.iso", "debian.iso") }
+    ) {
+        # The default depends on who is signed in to the desktop, so the Main class sets it; a default here would be a second, wrong answer
+        $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
+        $Parameter.DefaultValue | Should -BeNullOrEmpty
+        $HelpText = (($script:Help.parameters.parameter | Where-Object { $_.name -eq $Name }).description | Out-String) -replace '\s+', ' '
+        $HelpText | Should -Match ([Regex]::Escape("The default is " + $Files[0] + " in the Downloads folder of the account signed in to the desktop"))
+        $HelpText | Should -Not -Match "UserProfile"
+        # The same names, in the same order, are in the help and in the script's list of defaults
+        $Positions = @(ForEach ($File in $Files) { $HelpText.IndexOf($File, [System.StringComparison]::Ordinal) })
+        $Positions | Should -Not -Contain -1
+        $Positions | Should -Be @($Positions | Sort-Object)
+        $script:Text | Should -Match ([Regex]::Escape(($Name -replace 'ISOPath$', '') + ' = @("' + ($Files -join '","') + '")'))
+    }
+    It "has a synopsis, a description naming the OZO Lab NAT switch, examples for both labs, inputs, outputs, links to the repository and the prerequisites URL, and notes" {
         $script:Help.Synopsis | Should -Not -BeNullOrEmpty
-        ($script:Help.Description | Out-String) | Should -Match ([Regex]::Escape("https://onezeroone.dev/active-directory-lab-part-iii-installation-prerequisites/"))
-        @($script:Help.Examples.Example).Count | Should -BeGreaterThan 2
+        ($script:Help.Description | Out-String) | Should -Match ([Regex]::Escape("OZO Lab NAT"))
+        ($script:Help.Examples | Out-String) | Should -Match "-AD"
+        ($script:Help.Examples | Out-String) | Should -Match "-Linux"
         ($script:Help.inputTypes | Out-String) | Should -Not -BeNullOrEmpty
-        ($script:Help.returnValues | Out-String) | Should -Match "OZOLinuxLabVMResult"
-        ($script:Help.relatedLinks | Out-String) | Should -Match "github.com/onezeroone-dev/OZO-Linux-Lab-Create-VMs"
+        ($script:Help.returnValues | Out-String) | Should -Match "OZOLabVMResult"
+        ($script:Help.relatedLinks | Out-String) | Should -Match "github.com/onezeroone-dev/OZO-Lab-Create-VMs"
+        ($script:Help.relatedLinks | Out-String) | Should -Match ([Regex]::Escape("https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/"))
         ($script:Help.alertSet | Out-String) | Should -Match "Administrator"
     }
     It "has the copyright and GPL-2.0-only notice in .NOTES, and nothing after it" {
         $Notes = ($script:Help.alertSet | Out-String) -replace '\s+', ' '
-        $Notes | Should -Match ([Regex]::Escape("Copyright (c) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only."))
+        $Notes | Should -Match ([Regex]::Escape("Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only."))
         $Notes | Should -Match ([Regex]::Escape("WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details."))
         # A comment directly after the help block leaks into .NOTES; a blank line must separate them
         $Notes.Trim() | Should -Match "for details\.$"
     }
-    It "documents the <_> parameter" -ForEach @("AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir", "WhatIf", "Confirm") {
+    It "documents the <_> parameter" -ForEach @("AD", "Linux", "ClientISOPath", "ServerISOPath", "AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir", "WhatIf", "Confirm") {
         $Name = $_
         $Parameter = $script:Help.parameters.parameter | Where-Object { $_.name -eq $Name }
         ($Parameter.description | Out-String).Trim() | Should -Not -BeNullOrEmpty
     }
-    It "has a HelpMessage that matches the first sentence of the .PARAMETER help for <_>" -ForEach @("AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir") {
+    It "has a HelpMessage that matches the first sentence of the .PARAMETER help for <_>" -ForEach @("AD", "Linux", "ClientISOPath", "ServerISOPath", "AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir") {
         $Name = $_
         $Parameter = $script:ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq $Name }
-        $HelpMessage = (($Parameter.Attributes | Where-Object { $_.TypeName.Name -eq "Parameter" }).NamedArguments | Where-Object { $_.ArgumentName -eq "HelpMessage" }).Argument.Value
+        # A parameter in several sets has one Parameter attribute per set; each must carry the same HelpMessage
+        $Attributes = @($Parameter.Attributes | Where-Object { $_.TypeName.Name -eq "Parameter" })
+        $HelpMessages = @($Attributes | ForEach-Object { ($_.NamedArguments | Where-Object { $_.ArgumentName -eq "HelpMessage" }).Argument.Value })
+        $HelpMessages.Count | Should -Be $Attributes.Count
+        @($HelpMessages | Sort-Object -Unique).Count | Should -Be 1
+        $HelpMessage = $HelpMessages[0]
         $HelpText = (($script:Help.parameters.parameter | Where-Object { $_.name -eq $Name }).description | Out-String).Trim()
-        $HelpText | Should -BeLike ($HelpMessage + "*")
+        # A missing HelpMessage would make the pattern "*", which matches anything
+        $HelpMessage | Should -Not -BeNullOrEmpty
+        $HelpText | Should -BeLike ([WildcardPattern]::Escape($HelpMessage) + "*")
     }
 }
 
+Describe "Parameter sets" {
+    BeforeAll {
+        # Write a probe with the script's CmdletBinding and parameter block that only reports the parameter set it bound to, so binding can be tested without running anything
+        $Attributes = ($script:ParamBlock.Attributes | ForEach-Object { $_.Extent.Text }) -join "`r`n"
+        $script:ProbePath = Join-Path -Path $TestDrive -ChildPath "ParameterSetProbe.ps1"
+        Set-Content -LiteralPath $script:ProbePath -Value ($Attributes + "`r`n" + $script:ParamBlock.Extent.Text + "`r`n" + '$PSCmdlet.ParameterSetName')
+        # Invoke-OZOProbe function; runs the probe in a -NonInteractive child process of this edition, because a missing mandatory switch would otherwise prompt and wait for input
+        Function Invoke-OZOProbe {
+            Param ([String[]]$Arguments)
+            $Shell = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+            $Name = [Guid]::NewGuid().Guid
+            $ErrorFile = Join-Path -Path $TestDrive -ChildPath ($Name + ".err")
+            $OutputFile = Join-Path -Path $TestDrive -ChildPath ($Name + ".out")
+            $Process = Start-Process -FilePath $Shell -ArgumentList (@("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ('"' + $script:ProbePath + '"')) + $Arguments) -NoNewWindow -PassThru -RedirectStandardError $ErrorFile -RedirectStandardOutput $OutputFile
+            # Windows PowerShell 5.1 reports a null ExitCode unless the process handle is read while the process runs
+            $null = $Process.Handle
+            $Process.WaitForExit(60000) | Should -BeTrue
+            # Windows PowerShell 5.1 wraps the error text at the console width, so collapse the whitespace
+            [PSCustomObject]@{
+                ExitCode = $Process.ExitCode
+                Output   = ([System.IO.File]::ReadAllText($OutputFile)).Trim()
+                Error    = ([System.IO.File]::ReadAllText($ErrorFile)) -replace '\s+', ' '
+            }
+        }
+    }
+    It "resolves <Case> to the <Set> parameter set" -ForEach @(
+        @{ Case = "no arguments"; Arguments = @(); Set = "All" }
+        @{ Case = "only -HyperVSwitch and -VHDXDir"; Arguments = @("-HyperVSwitch", "S", "-VHDXDir", "C:\V"); Set = "All" }
+        @{ Case = "an AD ISO and a Linux ISO without a switch"; Arguments = @("-ClientISOPath", "C:\c.iso", "-DebianISOPath", "C:\d.iso"); Set = "All" }
+        @{ Case = "-AD and -Linux"; Arguments = @("-AD", "-Linux"); Set = "Both" }
+        @{ Case = "-AD -Linux with every ISO"; Arguments = @("-AD", "-Linux", "-ClientISOPath", "C:\c.iso", "-ServerISOPath", "C:\s.iso", "-AlmaLinuxISOPath", "C:\a.iso", "-DebianISOPath", "C:\d.iso"); Set = "Both" }
+        @{ Case = "-AD alone"; Arguments = @("-AD"); Set = "AD" }
+        @{ Case = "-AD with an AD ISO"; Arguments = @("-AD", "-ServerISOPath", "C:\s.iso"); Set = "AD" }
+        @{ Case = "-Linux alone"; Arguments = @("-Linux"); Set = "Linux" }
+        @{ Case = "-Linux with a Linux ISO"; Arguments = @("-Linux", "-AlmaLinuxISOPath", "C:\a.iso"); Set = "Linux" }
+    ) {
+        $Probe = Invoke-OZOProbe -Arguments $Arguments
+        $Probe.Error.Trim() | Should -BeNullOrEmpty
+        $Probe.ExitCode | Should -Be 0
+        $Probe.Output | Should -Be $Set
+    }
+    It "rejects <Case> without prompting" -ForEach @(
+        @{ Case = "a Linux ISO with -AD"; Arguments = @("-AD", "-AlmaLinuxISOPath", "C:\x.iso") }
+        @{ Case = "a Debian ISO with -AD"; Arguments = @("-AD", "-DebianISOPath", "C:\x.iso") }
+        @{ Case = "an AD ISO with -Linux"; Arguments = @("-Linux", "-ClientISOPath", "C:\x.iso") }
+        @{ Case = "an AD Server ISO with -Linux"; Arguments = @("-Linux", "-ServerISOPath", "C:\x.iso") }
+    ) {
+        # The Both set is the only one with both parameters, and it needs the other switch, so binding fails on the missing switch
+        $Probe = Invoke-OZOProbe -Arguments $Arguments
+        $Probe.ExitCode | Should -BeGreaterThan 0
+        $Probe.Output | Should -BeNullOrEmpty
+        $Probe.Error | Should -Match "missing mandatory parameters|Parameter set cannot be resolved"
+    }
+}
 Describe "Test seam" {
     BeforeAll {
         # Make every unmocked Hyper-V command throw
@@ -147,13 +271,13 @@ Describe "Test seam" {
     BeforeEach {
         # Reset the fake environment and create a fresh folder; the dot-sourced script gets its parameters, so a seam regression can only reach the TestDrive
         Add-OZOTestMock
-        $script:Parameters = New-OZOTestEnvironment
     }
-    It "loads the classes without creating anything when dot-sourced" {
+    It "loads the classes without creating anything when dot-sourced with -<_>" -ForEach @("AD", "Linux") {
+        $Parameters = New-OZOTestEnvironment -Mode $_
         $Loaded = & {
-            . $script:ScriptUnderTest @script:Parameters
+            . $script:ScriptUnderTest @Parameters
             [Main] -as [Type]
-            [OZOLinuxLabVM] -as [Type]
+            [OZOLabVM] -as [Type]
         }
         $Loaded.Count | Should -Be 2
         $Loaded | Should -Not -Contain $null
@@ -161,13 +285,52 @@ Describe "Test seam" {
         Should -Invoke -CommandName Get-WindowsOptionalFeature -Times 0 -Exactly
         Should -Invoke -CommandName New-VM -Times 0 -Exactly
     }
+    It "treats a path that can't be checked for a link as a problem, and a missing file or folder as none" {
+        $Missing = Join-Path -Path $TestDrive -ChildPath "missing.iso"
+        $MissingFolder = Join-Path -Path $TestDrive -ChildPath "missing\missing.iso"
+        $Problems = & {
+            . $script:ScriptUnderTest -Linux
+            ForEach ($Path in @("C:\a|b.iso", $Missing, $MissingFolder)) { [Main]::GetLinkProblem($Path) }
+        }
+        $Problems[0] | Should -Match "^can't be checked for a link \(.+\)$"
+        $Problems[1] | Should -BeExactly ""
+        $Problems[2] | Should -BeExactly ""
+    }
     It "names the data disks so they can't collide with the OS disk" {
+        $Parameters = New-OZOTestEnvironment -Mode Linux
         $VM = & {
-            . $script:ScriptUnderTest @script:Parameters
-            [OZOLinuxLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; ISOPath = "C:\Example.iso" }, "Switch", "C:\VHDX", (New-OZOTestLogger))
+            . $script:ScriptUnderTest @Parameters
+            [OZOLabVM]::new([PSCustomObject]@{ VMName = "Example"; ProcessorCount = 1; MemoryBytes = 1GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 1GB; DataDiskCount = 2; DataDiskBytes = 1GB; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\Example.iso"; FallbackISOPaths = @(); ISOProblem = ""; ISOIsDefault = $false }, "Linux", "Switch", "C:\VHDX", (New-OZOTestLogger))
         }
         $VM.OSDiskPath | Should -Be "C:\VHDX\Example.vhdx"
         $VM.DataDiskPaths | Should -Be @("C:\VHDX\Example Data 1.vhdx", "C:\VHDX\Example Data 2.vhdx")
         $VM.FullSizeBytes() | Should -Be 3GB
+    }
+}
+
+Describe "Build sheets" {
+    BeforeAll {
+        $script:Definitions = & {
+            . $script:ScriptUnderTest -Linux
+            @{
+                AD    = [OZOLabVM]::GetDefinitions("AD", @{ Client = "C:\c.iso"; Server = "C:\s.iso" })
+                Linux = [OZOLabVM]::GetDefinitions("Linux", @{ AlmaLinux = "C:\a.iso"; Debian = "C:\d.iso" })
+            }
+        }
+    }
+    It "defines <VMName> with the agreed settings" -ForEach @(
+        @{ Lab = "AD"; VMName = "OZO AD Lab Windows AD Domain Controller"; ProcessorCount = 1; MemoryBytes = 2GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $false; ISOPath = "C:\s.iso" }
+        @{ Lab = "AD"; VMName = "OZO AD Lab Windows Client"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 512MB; MemoryBufferPercent = 5; OSDiskBytes = 128GB; DataDiskCount = 0; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = "MicrosoftWindows"; VirtualTPM = $true; NetworkGuards = $true; ISOPath = "C:\c.iso" }
+        @{ Lab = "Linux"; VMName = "OZO Linux Lab AlmaLinux"; ProcessorCount = 4; MemoryBytes = 12GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 80GB; DataDiskCount = 4; NestedVirtualization = $true; MacAddressSpoofing = $true; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\a.iso" }
+        @{ Lab = "Linux"; VMName = "OZO Linux Lab Debian"; ProcessorCount = 2; MemoryBytes = 4GB; MinimumMemoryBytes = 0; MemoryBufferPercent = 0; OSDiskBytes = 40GB; DataDiskCount = 2; NestedVirtualization = $false; MacAddressSpoofing = $false; SecureBootTemplate = ""; VirtualTPM = $false; NetworkGuards = $true; ISOPath = "C:\d.iso" }
+    ) {
+        $Definition = $script:Definitions[$Lab] | Where-Object { $_.VMName -eq $VMName }
+        ForEach ($Property in @("ProcessorCount", "MemoryBytes", "MinimumMemoryBytes", "MemoryBufferPercent", "OSDiskBytes", "DataDiskCount", "NestedVirtualization", "MacAddressSpoofing", "SecureBootTemplate", "VirtualTPM", "NetworkGuards", "ISOPath")) {
+            $Definition.$Property | Should -Be (Get-Variable -Name $Property -ValueOnly) -Because $Property
+        }
+    }
+    It "defines exactly two VMs per lab, in creation order" {
+        $script:Definitions.AD.VMName | Should -Be @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client")
+        $script:Definitions.Linux.VMName | Should -Be @("OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian")
     }
 }

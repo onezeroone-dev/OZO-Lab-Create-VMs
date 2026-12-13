@@ -1,6 +1,6 @@
 <#
     .SYNOPSIS
-    Test doubles for the OZO-Linux-Lab-Create-VMs unit tests: command stubs, a fake logger, an in-memory fake Hyper-V and a copy of the script that can run unelevated.
+    Test doubles for the OZO-Lab-Create-VMs unit tests: command stubs, a fake logger, an in-memory fake Hyper-V and a copy of the script that can run unelevated.
     .DESCRIPTION
     Dot-source this script in a BeforeAll block, then call New-OZOScriptUnderTest once and Add-OZOTestMock in a BeforeEach block.
 
@@ -32,16 +32,18 @@ $script:OZOTestStubParameters = [Ordered]@{
     "Get-VM"                      = ''
     "New-VM"                      = '$Name, $Generation, $MemoryStartupBytes, $SwitchName, $NewVHDPath, $NewVHDSizeBytes'
     "Set-VM"                      = '$Name, $ProcessorCount, $AutomaticStartAction, $AutomaticStopAction, $CheckpointType, $AutomaticCheckpointsEnabled'
-    "Set-VMMemory"                = '$VMName, $DynamicMemoryEnabled, $StartupBytes'
+    "Set-VMMemory"                = '$VMName, $DynamicMemoryEnabled, $StartupBytes, $MinimumBytes, $MaximumBytes, $Buffer'
     "Set-VMProcessor"             = '$VMName, $ExposeVirtualizationExtensions, $CompatibilityForMigrationEnabled'
     "New-VHD"                     = '$Path, $SizeBytes, [Switch]$Dynamic'
     "Add-VMHardDiskDrive"         = '$VMName, $ControllerType, $Path'
     "Add-VMDvdDrive"              = '$VMName, $Path, [Switch]$Passthru'
-    "Set-VMFirmware"              = '$VMName, $EnableSecureBoot, $FirstBootDevice'
-    "Set-VMNetworkAdapter"        = '$VMName, $MacAddressSpoofing'
+    "Set-VMFirmware"              = '$VMName, $EnableSecureBoot, $SecureBootTemplate, $FirstBootDevice'
+    "Set-VMKeyProtector"          = '$VMName, [Switch]$NewLocalKeyProtector'
+    "Enable-VMTPM"                = '$VMName'
+    "Set-VMNetworkAdapter"        = '$VMName, $MacAddressSpoofing, $DhcpGuard, $RouterGuard'
     "Get-VMIntegrationService"    = '$VMName'
     "Enable-VMIntegrationService" = '[Parameter(ValueFromPipeline = $true)]$VMIntegrationService'
-    "Remove-VM"                   = '$Name, [Switch]$Force'
+    "Remove-VM"                   = '$VM, [Switch]$Force'
     "Start-VM"                    = '$Name'
 }
 
@@ -64,7 +66,7 @@ ForEach ($CommandName in $script:OZOTestStubParameters.Keys) {
 Function New-OZOScriptUnderTest {
     <#
         .SYNOPSIS
-        Writes a copy of ozo-linux-lab-create-vms.ps1 without its #Requires lines under the Pester TestDrive and returns its path.
+        Writes a copy of ozo-lab-create-vms.ps1 without its #Requires lines under the Pester TestDrive and returns its path.
         .EXAMPLE
         $script:ScriptUnderTest = New-OZOScriptUnderTest
         Creates the copy and stores its path.
@@ -76,12 +78,12 @@ Function New-OZOScriptUnderTest {
     [OutputType([String])]
     Param ()
     # Read the script and remove only its #Requires lines
-    $SourcePath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-linux-lab-create-vms.ps1")).ProviderPath
+    $SourcePath = (Resolve-Path -LiteralPath (Join-Path -Path $PSScriptRoot -ChildPath "..\..\ozo-lab-create-vms.ps1")).ProviderPath
     $SourceText = (Get-Content -LiteralPath $SourcePath -Raw) -replace '(?m)^#Requires .*\r?$', ''
     # Write the copy, keeping the file name
     $Folder = Join-Path -Path $TestDrive -ChildPath "ScriptUnderTest"
     $null = New-Item -ItemType Directory -Path $Folder -Force
-    $Path = Join-Path -Path $Folder -ChildPath "ozo-linux-lab-create-vms.ps1"
+    $Path = Join-Path -Path $Folder -ChildPath "ozo-lab-create-vms.ps1"
     Set-Content -LiteralPath $Path -Value $SourceText -Encoding Ascii
     # Return the path
     return $Path
@@ -121,11 +123,13 @@ Function New-OZOTestLogger {
 Function New-OZOTestEnvironment {
     <#
         .SYNOPSIS
-        Creates a fresh folder under the Pester TestDrive with both ISOs and an empty VHDX folder, and returns the script parameters for it.
+        Creates a fresh folder under the Pester TestDrive with the ISOs of one lab or both labs and an empty VHDX folder, and returns the script parameters for it.
         .DESCRIPTION
-        Each test gets its own folder, because the TestDrive is shared by every test in a Describe block.
+        Each test gets its own folder, because the TestDrive is shared by every test in a Describe block. The parameters name the test switch explicitly; the switch-fallback tests remove HyperVSwitch to test the default.
+        .PARAMETER Mode
+        Specifies the lab: AD or Linux (that switch is set), All (both labs, no switch) or Both (both labs, -AD and -Linux).
         .EXAMPLE
-        $Parameters = New-OZOTestEnvironment
+        $Parameters = New-OZOTestEnvironment -Mode Linux
         Creates the folder and returns a hashtable to splat onto the script.
     #>
 
@@ -133,21 +137,34 @@ Function New-OZOTestEnvironment {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes files under the Pester TestDrive only.')]
     [CmdletBinding()]
     [OutputType([Hashtable])]
-    Param ()
-    # Create the folders and the ISO files
+    Param (
+        [Parameter(Mandatory = $true)][ValidateSet("AD", "Linux", "All", "Both")][String]$Mode
+    )
+    # Create the folders
     $Root = Join-Path -Path $TestDrive -ChildPath ([Guid]::NewGuid().Guid)
     $VHDXDir = Join-Path -Path $Root -ChildPath "Virtual Hard Disks"
     $null = New-Item -ItemType Directory -Path $VHDXDir -Force
-    $AlmaLinuxISOPath = Join-Path -Path $Root -ChildPath "AlmaLinux-10.3-x86_64-boot.iso"
-    $DebianISOPath = Join-Path -Path $Root -ChildPath "debian-13.8.0-amd64-netinst.iso"
-    $null = New-Item -ItemType File -Path $AlmaLinuxISOPath, $DebianISOPath -Force
-    # Return the script parameters
-    return @{
-        AlmaLinuxISOPath = $AlmaLinuxISOPath
-        DebianISOPath    = $DebianISOPath
-        HyperVSwitch     = "OZO [Unit] Test Switch"
-        VHDXDir          = $VHDXDir
+    $Parameters = @{ HyperVSwitch = "OZO [Unit] Test Switch"; VHDXDir = $VHDXDir }
+    # Determine the switches; All sets neither
+    If ($Mode -eq "Both") {
+        $Parameters.AD = $true
+        $Parameters.Linux = $true
+    } ElseIf ($Mode -ne "All") {
+        $Parameters[$Mode] = $true
     }
+    # Determine if the AD lab is included, and create its ISO files
+    If ($Mode -ne "Linux") {
+        $Parameters.ClientISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Windows-Client.iso"
+        $Parameters.ServerISOPath = Join-Path -Path $Root -ChildPath "OZO-AD-Lab-Windows-Server.iso"
+        $null = New-Item -ItemType File -Path $Parameters.ClientISOPath, $Parameters.ServerISOPath -Force
+    }
+    # Determine if the Linux lab is included, and create its ISO files
+    If ($Mode -ne "AD") {
+        $Parameters.AlmaLinuxISOPath = Join-Path -Path $Root -ChildPath "AlmaLinux-10.3-x86_64-boot.iso"
+        $Parameters.DebianISOPath = Join-Path -Path $Root -ChildPath "debian-13.8.0-amd64-netinst.iso"
+        $null = New-Item -ItemType File -Path $Parameters.AlmaLinuxISOPath, $Parameters.DebianISOPath -Force
+    }
+    return $Parameters
 }
 
 # Add-OZOTestMock function
@@ -157,7 +174,7 @@ Function Add-OZOTestMock {
         Mocks OZOLogger, OZOFiles, Dism, Get-PSDrive and every Hyper-V command with an in-memory fake Hyper-V.
         .DESCRIPTION
         Call it in a BeforeEach block. It resets $global:OZOTestState, which the mocks read and change:
-        FeatureState (the Hyper-V feature state), FeatureQueried, Switches (switch names), Writable (the Test-OZOPath result), FreeBytes (free space on the VHDX drive), VMs (the fake VMs) and Logger (the fake logger).
+        FeatureState (the Hyper-V feature state), FeatureQueried, Switches (switch names), Writable (the Test-OZOPath result), FreeBytes (free space on the VHDX drive), VMs (the fake VMs), Explorers (this session's fake explorer.exe processes, each with ExecutablePath, Sid and ReturnValue; none by default, so the desktop account is unknown and the running account's Downloads folder is used), Profiles (profile folders by SID) and Logger (the fake logger).
 
         New-VM and New-VHD create empty files at the VHDX paths, as the real commands do, so the tests can check which files rollback deletes. They throw instead if the path is outside the Pester TestDrive, so no test can create a file in a real folder. Remove-Item, Test-Path and the other file commands are real and work on the TestDrive.
         .EXAMPLE
@@ -176,12 +193,36 @@ Function Add-OZOTestMock {
         Writable       = $true
         FreeBytes      = [Int64]500GB
         VMs            = [System.Collections.Generic.List[PSCustomObject]]::new()
+        CallLog        = [System.Collections.Generic.List[String]]::new()
+        Explorers      = @()
+        Profiles       = @{}
         Logger         = (New-OZOTestLogger)
         TestDriveRoot  = ([System.IO.Path]::GetFullPath($TestDrive).TrimEnd("\") + "\")
     }
     # Mock the logger and the writability check
     Mock -CommandName New-OZOLogger -MockWith { $global:OZOTestState.Logger }
     Mock -CommandName Test-OZOPath -MockWith { $global:OZOTestState.Writable }
+    # Mock the CIM commands that find the desktop account, so no test reads the real one; a request that the fake doesn't know throws
+    Mock -CommandName Get-CimInstance -MockWith {
+        # Determine if the request is for this session's File Explorer processes, or for a profile
+        If ($ClassName -eq "Win32_Process" -and $Filter -eq ("Name='explorer.exe' AND SessionId=" + [System.Diagnostics.Process]::GetCurrentProcess().SessionId)) {
+            # Request is for the processes; return them
+            $global:OZOTestState.Explorers
+        } ElseIf ($ClassName -eq "Win32_UserProfile" -and $Filter -match "^SID='(.+)'$") {
+            # Request is for a profile; determine if it exists, and return it
+            If ($global:OZOTestState.Profiles.ContainsKey($Matches[1]) -eq $true) { [PSCustomObject]@{ LocalPath = $global:OZOTestState.Profiles[$Matches[1]] } }
+        } Else {
+            throw ("Fake Get-CimInstance doesn't know " + $ClassName + " with the filter " + $Filter)
+        }
+    }
+    Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith {
+        # Determine if the method is anything but the read-only GetOwnerSid
+        If ($MethodName -ne "GetOwnerSid") { throw ("Fake Invoke-CimMethod refused " + $MethodName) }
+        # Determine if -WhatIf is in effect and the call doesn't turn it off; like the real command, return nothing
+        If ($WhatIfPreference -eq $true -and ($PesterBoundParameters.ContainsKey("WhatIf") -eq $false -or $PesterBoundParameters["WhatIf"] -eq $true)) { return }
+        # Return the fake process's owner
+        [PSCustomObject]@{ Sid = $InputObject.Sid; ReturnValue = $InputObject.ReturnValue }
+    }
     # Mock the Hyper-V feature check and record that it was reached
     Mock -CommandName Get-WindowsOptionalFeature -MockWith {
         $global:OZOTestState.FeatureQueried = $true
@@ -191,7 +232,13 @@ Function Add-OZOTestMock {
     Mock -CommandName Get-PSDrive -MockWith { [PSCustomObject]@{ Name = $Name; Free = $global:OZOTestState.FreeBytes } }
     # Mock the switch and VM lists
     Mock -CommandName Get-VMSwitch -MockWith { ForEach ($SwitchName in $global:OZOTestState.Switches) { [PSCustomObject]@{ Name = $SwitchName } } }
-    Mock -CommandName Get-VM -MockWith { $global:OZOTestState.VMs.ToArray() }
+    # Give each VM that a test added without an Id a random one, as every real VM has
+    Mock -CommandName Get-VM -MockWith {
+        ForEach ($FakeVM in $global:OZOTestState.VMs.ToArray()) {
+            If ($FakeVM.PSObject.Properties.Name -notcontains "Id") { $FakeVM | Add-Member -MemberType NoteProperty -Name Id -Value ([Guid]::NewGuid()) }
+            $FakeVM
+        }
+    }
     # Mock New-VM; it records the VM and creates the OS disk file
     Mock -CommandName New-VM -MockWith {
         # Determine if the path is outside the TestDrive
@@ -201,7 +248,7 @@ Function Add-OZOTestMock {
         }
         # Create the OS disk file, record the VM and return it
         $null = New-Item -ItemType File -Path $NewVHDPath -Force
-        $VM = [PSCustomObject]@{ Name = $Name }
+        $VM = [PSCustomObject]@{ Name = $Name; Id = [Guid]::NewGuid() }
         $global:OZOTestState.VMs.Add($VM)
         $VM
     }
@@ -216,10 +263,8 @@ Function Add-OZOTestMock {
         $null = New-Item -ItemType File -Path $Path -Force
         [PSCustomObject]@{ Path = $Path }
     }
-    # Mock Remove-VM; it removes the VM from the list (the real command doesn't delete VHDX files either)
-    Mock -CommandName Remove-VM -MockWith {
-        ForEach ($VM in @($global:OZOTestState.VMs | Where-Object { $_.Name -eq $Name })) { $null = $global:OZOTestState.VMs.Remove($VM) }
-    }
+    # Mock Remove-VM; it removes the VM object from the list (the real command doesn't delete VHDX files either)
+    Mock -CommandName Remove-VM -RemoveParameterType VM -MockWith { $null = $global:OZOTestState.VMs.Remove($VM) }
     # Mock the configuration commands
     Mock -CommandName Set-VM -MockWith { }
     Mock -CommandName Set-VMMemory -MockWith { }
@@ -228,6 +273,8 @@ Function Add-OZOTestMock {
     Mock -CommandName Add-VMDvdDrive -MockWith { [PSCustomObject]@{ DvdDriveName = "DVD Drive"; DvdVMName = $VMName; DvdPath = $Path } }
     Mock -CommandName Set-VMFirmware -RemoveParameterType FirstBootDevice -MockWith { }
     Mock -CommandName Set-VMNetworkAdapter -MockWith { }
+    Mock -CommandName Set-VMKeyProtector -MockWith { $global:OZOTestState.CallLog.Add("Set-VMKeyProtector " + $VMName) }
+    Mock -CommandName Enable-VMTPM -MockWith { $global:OZOTestState.CallLog.Add("Enable-VMTPM " + $VMName) }
     Mock -CommandName Get-VMIntegrationService -MockWith {
         ForEach ($ServiceName in @("Guest Service Interface", "Heartbeat", "Key-Value Pair Exchange", "Shutdown", "Time Synchronization", "VSS")) {
             [PSCustomObject]@{ ServiceName = $ServiceName; ServiceVMName = $VMName; Enabled = $false }
@@ -256,7 +303,7 @@ Function Add-OZOTestFailClosedMock {
     # Iterate over the commands to mock each one to throw
     ForEach ($CommandName in ($CommandNames | Sort-Object -Unique)) {
         # Set the parameter types to remove; the first mock of a command fixes its parameters, so these match the specific mocks in Add-OZOTestMock
-        $RemoveParameterType = @{ "Set-VMFirmware" = @("FirstBootDevice"); "Enable-VMIntegrationService" = @("VMIntegrationService") }[$CommandName]
+        $RemoveParameterType = @{ "Set-VMFirmware" = @("FirstBootDevice"); "Enable-VMIntegrationService" = @("VMIntegrationService"); "Remove-VM" = @("VM") }[$CommandName]
         # Determine if parameter types must be removed
         If ($null -ne $RemoveParameterType) {
             # Parameter types must be removed; mock the command without them
@@ -289,7 +336,7 @@ Function Assert-OZOTestMockReach {
     )
     # Run the script with the feature disabled, a random switch name and a VHDX folder that doesn't exist, so even the real commands would stop it after the environment checks
     $global:OZOTestState.FeatureState = "Disabled"
-    $Parameters = New-OZOTestEnvironment
+    $Parameters = New-OZOTestEnvironment -Mode Linux
     $Parameters.HyperVSwitch = "OZO Canary " + [Guid]::NewGuid().Guid
     $Parameters.VHDXDir = Join-Path -Path $Parameters.VHDXDir -ChildPath ([Guid]::NewGuid().Guid)
     $null = & $Path @Parameters
