@@ -2,6 +2,12 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (1.0.1: function consolidation)
+
+- Agents: the consultant, Pshelly.
+- The script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions instead of its own copies (D27); version 1.0.1, README prerequisites and CHANGELOG updated.
+- Tests load the development modules from the sibling repos; CIM fakes moved to `-ModuleName OZO`; new tests for the refusal mapping and a `-File` child test of `#Requires` and exit codes on 5.1 and 7 (`Requires.Tests.ps1`). 380/380 on both editions, PSSA 0; mutants (1.0.0 script, refusal fallback removed, wrong error ID) all caught.
+
 ## 2026-12-13 (merge-release 1.0.0)
 
 - Agents: the consultant.

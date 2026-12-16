@@ -2,7 +2,7 @@
     .SYNOPSIS
     Runs the OZO-Lab-Create-VMs unit tests.
     .DESCRIPTION
-    Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock Hyper-V, OZOFiles and OZOLogger, so they need no elevation and never create, change or start a VM; they must not be run in an elevated session. The opt-in tests in Tests\Live are not run. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
+    Imports Pester 5.5 or later explicitly, because Windows PowerShell 5.1 ships with Pester 3.4, then runs every test in the Tests\Unit folder. The unit tests mock Hyper-V and OZOLogger, and use the development OZO and OZOFiles modules cloned beside this repo, so they need no elevation and never create, change or start a VM; they must not be run in an elevated session. The opt-in tests in Tests\Live are not run. Run the script in both PowerShell 7 and Windows PowerShell 5.1.
 
     The script exits with 0 only when the whole run passed. Otherwise it exits with the number of failed tests, containers and blocks (at least 1), so a test file that fails to load also fails the run. It writes a warning naming each skipped test, with the reason given to Set-ItResult -Skipped -Because, if any; skipped tests don't change the exit code. It refuses to run in an elevated session, exiting with 1, so that a mock that fails to load can never reach the real Hyper-V.
     .PARAMETER Output

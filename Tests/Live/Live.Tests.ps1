@@ -2,7 +2,7 @@
     .SYNOPSIS
     Opt-in live tests that create, check and remove real Hyper-V VMs with test-only names.
     .DESCRIPTION
-    These tests change the Hyper-V host, so Invoke-UnitTests.ps1 never runs them. Run them only on a disposable Hyper-V host, in an elevated session, with the OZOFiles and OZOLogger modules installed, and opt in by setting OZO_LIVE_TESTS to 1; otherwise BeforeAll throws before anything is created:
+    These tests change the Hyper-V host, so Invoke-UnitTests.ps1 never runs them. Run them only on a disposable Hyper-V host, in an elevated session, with the OZO, OZOFiles and OZOLogger modules installed, and opt in by setting OZO_LIVE_TESTS to 1; otherwise BeforeAll throws before anything is created:
 
         $Env:OZO_LIVE_TESTS = "1"
         $Container = New-PesterContainer -Path .\Tests\Live -Data @{ ISOPath = "C:\ISO\AlmaLinux-10.3-x86_64-boot.iso"; HyperVSwitch = "OZO Lab NAT" }

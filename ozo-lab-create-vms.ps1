@@ -1,9 +1,9 @@
 #Requires -Version 5.1
-#Requires -Modules @{ModuleName="OZOFiles";ModuleVersion="1.2.0"},@{ModuleName="OZOLogger";ModuleVersion="1.2.1"}
+#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.10.0"},@{ModuleName="OZOFiles";ModuleVersion="1.3.0"},@{ModuleName="OZOLogger";ModuleVersion="1.2.1"}
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
-    .VERSION 1.0.0
+    .VERSION 1.0.1
     .GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
@@ -89,7 +89,7 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZOFiles module (1.2.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZO module (1.10.0 or later), the OZOFiles module (1.3.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
     Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
@@ -274,12 +274,12 @@ Class Main {
     Hidden [PSCustomObject] FindDownloads() {
         # Start with the running account's Downloads folder; the desktop may be signed in as another account, and its Downloads folder is where ozo-lab-customize-isos saves the ISOs
         $Downloads = [PSCustomObject]@{ Directory = (Join-Path -Path $Env:UserProfile -ChildPath "Downloads"); OtherAccount = $false; Problem = ""; Advice = "." }
-        # Get the accounts the desktop is signed in as
-        [String[]] $DesktopSids = [Main]::GetDesktopSids()
+        # Get the accounts the desktop is signed in as; the module function matches ozo-lab-customize-isos, so that both scripts use the same Downloads folder, and returns none when it can't tell
+        [String[]] $DesktopSids = @(Get-OZODesktopUserSid)
         # Determine if File Explorer runs as more than one account in this session
         If ($DesktopSids.Count -gt 1) {
             # File Explorer runs as several accounts; never guess which one's Downloads folder to use
-            $Downloads.Problem = ("Can't tell whose Downloads folder to look in for the ISO, because File Explorer runs as more than one account in this session: " + (@($DesktopSids | ForEach-Object {[Main]::GetAccountName($_) + " (" + $_ + ")"}) -join " and ") + ".")
+            $Downloads.Problem = ("Can't tell whose Downloads folder to look in for the ISO, because File Explorer runs as more than one account in this session: " + (@($DesktopSids | ForEach-Object {(Resolve-OZOAccountName -Sid $_) + " (" + $_ + ")"}) -join " and ") + ".")
             $Downloads.Advice = "; or close the File Explorer windows of every account but yours, or sign out and back in, and run this script again."
             # Return
             return $Downloads
@@ -289,16 +289,43 @@ Class Main {
             # Desktop account is unknown or is the running account; use the running account's Downloads folder
             return $Downloads
         }
-        # Desktop account is another account; get its name and Downloads folder
-        [String] $AccountName = [Main]::GetAccountName($DesktopSids[0])
-        [String] $Directory = [Main]::GetDownloadsDirectory($DesktopSids[0])
+        # Desktop account is another account; get its name
+        [String] $AccountName = (Resolve-OZOAccountName -Sid $DesktopSids[0])
+        # Set up its Downloads folder, and why the module function refused it (an empty string when it didn't)
+        [String] $Directory = ""
+        [String] $Refusal = ""
+        # Try to get its Downloads folder; the module function refuses a folder that is a link, or can't be checked for one, with an error whose target is the folder
+        Try {
+            $Directory = [String](Get-OZOUserDownloadsPath -Sid $DesktopSids[0] -ErrorAction Stop)
+            # Success
+        } Catch {
+            # Failure; get the error's ID, without the function name that follows it
+            [String] $ErrorId = ([String]$_.FullyQualifiedErrorId -split ",")[0]
+            # Determine if the folder was refused as a link
+            If ($ErrorId -eq "OZODownloadsPathIsLink") {
+                # Folder is a link; keep it, so the message can name it
+                $Directory = [String]$_.TargetObject
+                $Refusal = "is a link"
+            # ElseIf determine if the folder was refused because it can't be checked for a link
+            } ElseIf ($ErrorId -eq "OZODownloadsPathUnchecked") {
+                # Folder can't be checked; keep it, so the message can name it
+                $Directory = [String]$_.TargetObject
+                $Refusal = "can't be checked for a link"
+            }
+            # Any other failure leaves the folder not found, and the warning below follows
+        }
         # Determine if its Downloads folder was found
         If ([String]::IsNullOrEmpty($Directory) -eq $false) {
             # Downloads folder was found; use it
             $Downloads.Directory = $Directory
             $Downloads.OtherAccount = $true
-            # Check the folder for a link
+            # Check the folder for a link again, just before it is used; this also gives the reason in the same words as the checks of the ISO paths
             [String] $LinkProblem = [Main]::GetLinkProblem($Directory)
+            # Determine if the check found nothing, but the module function refused the folder
+            If ([String]::IsNullOrEmpty($LinkProblem) -eq $true -And [String]::IsNullOrEmpty($Refusal) -eq $false) {
+                # Module function refused the folder; refuse it for that reason
+                $LinkProblem = $Refusal
+            }
             # Determine if it is a link, or can't be checked
             If ([String]::IsNullOrEmpty($LinkProblem) -eq $false) {
                 # Downloads folder is a link, or can't be checked; refuse it
@@ -315,80 +342,13 @@ Class Main {
         # Return
         return $Downloads
     }
-    # METHODS: TestSidFormat static method
-    static [Boolean] TestSidFormat([String]$Sid) {
-        # Return whether the text is S-1- followed only by digits and hyphens, so it is safe in a CIM filter
-        return ($Sid -match '\AS-1-[0-9-]+\z')
-    }
-    # METHODS: GetDesktopSids static method
-    static [String[]] GetDesktopSids() {
-        # Set up the accounts found
-        [System.Collections.Generic.List[String]] $Sids = @()
-        # Try to read the owners of this session's File Explorer processes; the method matches ozo-lab-customize-isos, so that both scripts use the same Downloads folder
-        Try {
-            # Get this session's Id and the path of Windows' own File Explorer
-            [Int32] $SessionId = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
-            [String] $ExplorerPath = (Join-Path -Path $Env:SystemRoot -ChildPath "explorer.exe")
-            # Iterate over this session's explorer.exe processes
-            ForEach ($Explorer in @(Get-CimInstance -ClassName Win32_Process -Filter ("Name='explorer.exe' AND SessionId=" + $SessionId) -ErrorAction Stop)) {
-                # Determine if the program is Windows' own, because a program named explorer.exe elsewhere must not pose as the desktop
-                If ([String]::Equals([String]$Explorer.ExecutablePath,$ExplorerPath,[System.StringComparison]::OrdinalIgnoreCase) -eq $true) {
-                    # Program is Windows' own; get its owner, with -WhatIf and -Confirm off, because this only reads, and -WhatIf must look in the same folder as a real run
-                    $Owner = Invoke-CimMethod -InputObject $Explorer -MethodName GetOwnerSid -WhatIf:$false -Confirm:$false -ErrorAction Stop
-                    # Determine if the owner could not be read
-                    If ($null -eq $Owner -Or [Int32]$Owner.ReturnValue -ne 0 -Or [Main]::TestSidFormat([String]$Owner.Sid) -eq $false) {
-                        # Owner could not be read; the desktop account is unknown
-                        return [String[]]@()
-                    }
-                    # Determine if this owner is new
-                    If ($Sids.Contains([String]$Owner.Sid) -eq $false) {
-                        # Owner is new; keep it
-                        $Sids.Add([String]$Owner.Sid)
-                    }
-                }
-            }
-            # Success
-        } Catch {
-            # Failure; the desktop account is unknown
-            return [String[]]@()
-        }
-        # Return
-        return $Sids.ToArray()
-    }
-    # METHODS: GetDownloadsDirectory static method
-    static [String] GetDownloadsDirectory([String]$Sid) {
-        # Try to find the account's profile; GetDesktopSids checked that the SID is safe in the filter
-        Try {
-            $UserProfiles = @(Get-CimInstance -ClassName Win32_UserProfile -Filter ("SID='" + $Sid + "'") -ErrorAction Stop)
-            # Success; determine if the profile has a folder
-            If ($UserProfiles.Count -gt 0 -And [String]::IsNullOrEmpty([String]$UserProfiles[0].LocalPath) -eq $false) {
-                # Profile has a folder; set its Downloads folder
-                [String] $Directory = (Join-Path -Path ([String]$UserProfiles[0].LocalPath) -ChildPath "Downloads" -ErrorAction Stop)
-                # Determine if the Downloads folder is a link, or can't be checked
-                If ([String]::IsNullOrEmpty([Main]::GetLinkProblem($Directory)) -eq $false) {
-                    # Downloads folder is a link, or can't be checked; return it without opening it, and the caller refuses it
-                    return $Directory
-                }
-                # Determine if the Downloads folder exists
-                If ((Test-Path -LiteralPath $Directory -PathType Container -ErrorAction Stop) -eq $true) {
-                    # Downloads folder exists; return it
-                    return $Directory
-                }
-            }
-        } Catch {
-            # Failure; return an empty string, and the caller warns
-            return ""
-        }
-        # Not found; return an empty string, and the caller warns
-        return ""
-    }
     # METHODS: GetLinkProblem static method
     static [String] GetLinkProblem([String]$Path) {
         # Return why a path in another account's folder must not be used, or an empty string; opening a linked file, or looking inside a linked folder, could sign in to another computer as this account
-        # Try to read the path's own attributes, which doesn't follow a link at the end of the path
+        # Try to check the path itself for a link; the module function reads the path's own attributes, so it doesn't follow a link at the end of the path, and throws the original error when the path can't be read
         Try {
             # Determine if the path is a link of any kind (a symbolic link, a junction or another reparse point)
-            If (([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            If (@(Get-OZOReparsePoint -LiteralPath $Path -ErrorAction Stop).Count -gt 0) {
                 # Path is a link; return why it must not be used
                 return "is a link"
             }
@@ -401,17 +361,6 @@ Class Main {
         }
         # Path is not a link; return an empty string
         return ""
-    }
-    # METHODS: GetAccountName static method
-    static [String] GetAccountName([String]$Sid) {
-        # Try to translate the SID to an account name
-        Try {
-            # Success; return the account name
-            return ([System.Security.Principal.SecurityIdentifier]::new($Sid).Translate([System.Security.Principal.NTAccount]).Value)
-        } Catch {
-            # Failure; return the SID itself
-            return $Sid
-        }
     }
     # METHODS: ValidateEnvironment method
     Hidden [Boolean] ValidateEnvironment([String]$VHDXDir) {
@@ -687,25 +636,12 @@ Class OZOLabVM {
             # VM validated with the fallback ISO; warn that it isn't customized
             $this.ozoLogger.Write(($this.VMName + ": cannot find the customized ISO '" + $CustomizedISOPath + "', so using the stock ISO '" + $this.ISOPath + "'. A stock ISO isn't customized for the lab: it won't install by itself, so you enter the install options by hand at the VM's console. To avoid that, make the customized ISO with ozo-lab-customize-isos first."),"Warning")
         # ElseIf determine if the VM validated with a customized ISO that was found by its default name, and Windows has marked the ISO as downloaded
-        } ElseIf ($this.Status -eq "Pending" -And $this.ISOIsDefault -eq $true -And [OZOLabVM]::TestDownloadMark($this.ISOPath) -eq $true) {
+        } ElseIf ($this.Status -eq "Pending" -And $this.ISOIsDefault -eq $true -And (Test-OZOZoneIdentifier -LiteralPath $this.ISOPath) -eq $true) {
             # ISO is marked as downloaded; ozo-lab-customize-isos never makes one that is, so warn, but carry on, because a colleague may have built it
             $this.ozoLogger.Write(($this.VMName + ": the ISO '" + $this.ISOPath + "' is marked as downloaded from the internet or another computer. This script doesn't check it, so start the VM only if you trust where the ISO came from."),"Warning")
         }
         # Return
         return ($this.Status -eq "Pending")
-    }
-    # METHODS: TestDownloadMark static method
-    static [Boolean] TestDownloadMark([String]$Path) {
-        # Return whether the file has a Zone.Identifier stream, which Windows adds to a file that came from the internet or another computer
-        # Try to get the stream
-        Try {
-            $null = Get-Item -LiteralPath $Path -Stream "Zone.Identifier" -Force -ErrorAction Stop
-            # Success; file has the mark
-            return $true
-        } Catch {
-            # Failure; file has no mark, or it can't be read; return false
-            return $false
-        }
     }
     # METHODS: DiskPaths method
     Hidden [String[]] DiskPaths() {

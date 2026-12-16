@@ -2,6 +2,13 @@
 
 Last handoff: 2026-12-13
 
+**2026-12-16, 1.0.1 on `development` (function consolidation, D27):** the
+script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions in place of its own
+copies; nothing else changes for operators. 380/380 on 7 and 5.1, PSSA 0
+(Pshelly; not yet audited by Contesta). Release only after OZO 1.10.0 and
+OZOFiles 1.3.0 are published; the unit tests need both repos cloned beside
+this one (KNOWLEDGE.md).
+
 **2026-12-13, full rebuild (`ZA-XPS-8940`):** the human deleted all four lab
 VMs and their VHDX files, then a run with no switch, from this repo's
 `development` script and freshly built customized ISOs, created all four.
