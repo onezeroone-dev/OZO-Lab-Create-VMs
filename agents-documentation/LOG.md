@@ -2,6 +2,10 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Pshelly: comment placement)
+
+- Comment only, no version bump: the Downloads lookup's "any other failure" comment moved from after the `If`/`ElseIf` into the `Catch` block's opening comment. Script parses; no test depends on it.
+
 ## 2026-12-16 (Contesta: official audit of 1.0.1, green and sound)
 
 - Agents: Contesta. Scope: 4eae774, 162af6d, 8e461d3; focus on `Requires.Tests.ps1`, the five refusal tests in `Create.Tests.ps1` (:1411-1470) and the CIM fakes moved to `-ModuleName OZO`. Code and tests not edited.

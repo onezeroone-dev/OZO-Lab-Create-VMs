@@ -299,7 +299,7 @@ Class Main {
             $Directory = [String](Get-OZOUserDownloadsPath -Sid $DesktopSids[0] -ErrorAction Stop)
             # Success
         } Catch {
-            # Failure; get the error's ID, without the function name that follows it
+            # Failure; get the error's ID, without the function name that follows it; any failure other than the two refusals below leaves the folder not found, and the warning below follows
             [String] $ErrorId = ([String]$_.FullyQualifiedErrorId -split ",")[0]
             # Determine if the folder was refused as a link
             If ($ErrorId -eq "OZODownloadsPathIsLink") {
@@ -312,7 +312,6 @@ Class Main {
                 $Directory = [String]$_.TargetObject
                 $Refusal = "can't be checked for a link"
             }
-            # Any other failure leaves the folder not found, and the warning below follows
         }
         # Determine if its Downloads folder was found
         If ([String]::IsNullOrEmpty($Directory) -eq $false) {
