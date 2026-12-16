@@ -1424,6 +1424,25 @@ Describe "Desktop account's Downloads" {
         $DesktopSid = $script:DesktopSid
         Should -Invoke -CommandName Get-OZOUserDownloadsPath -Times 1 -Exactly -ParameterFilter { $Sid -eq $DesktopSid }
     }
+    It "refuses the desktop account's Downloads when OZO's refusal carries the function name in its ID, as Write-Error -ErrorId gives it (1.0.1)" {
+        # An advanced function in this scope hides the module's, so the script's own call (with -ErrorAction Stop, from the class method) reaches it; Write-Error then gives the real "<ID>,<function>" form, which a thrown ErrorRecord doesn't
+        Add-FakeExplorer -Sid $script:DesktopSid
+        $Refused = $script:DesktopDownloads
+        Function Get-OZOUserDownloadsPath {
+            [CmdletBinding()]
+            Param ([Parameter(Mandatory = $true)][String] $Sid)
+            Write-Error -Message ("Injected refusal for " + $Sid) -ErrorId "OZODownloadsPathIsLink" -Category SecurityError -TargetObject $Refused
+        }
+        # Prove the double gives the qualified form the script must split
+        $Caught = $null
+        Try { Get-OZOUserDownloadsPath -Sid $script:DesktopSid -ErrorAction Stop } Catch { $Caught = $_ }
+        $Caught.FullyQualifiedErrorId | Should -Be "OZODownloadsPathIsLink,Get-OZOUserDownloadsPath"
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Status | Should -Be @("Invalid", "Invalid")
+        $Results[0].Messages | Should -Be @("Refusing to look for the ISO in '" + $Refused + "', the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, because it is a link. A link in another account's folder could lead anywhere, such as to another computer. Give the ISO's path with -ServerISOPath.")
+    }
     It "warns and looks in the running account's Downloads when OZO fails for another reason (1.0.1)" {
         Add-FakeExplorer -Sid $script:DesktopSid
         $Refused = $script:DesktopDownloads
