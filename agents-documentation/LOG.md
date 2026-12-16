@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (PaulBlart: security review of 1.0.1)
+
+- Agents: PaulBlart. Scope: `git diff 16de1a1 4eae774`, focus on whose Downloads folder an elevated run trusts (`FindDownloads`, `GetLinkProblem`, D27). Read only.
+- No critical, high or medium findings. Every path fails closed: a refusal (`OZODownloadsPathIsLink` / `OZODownloadsPathUnchecked`) is kept even if the second check passes; any other failure falls back to the running account's own Downloads, never the other account's. Verified on 5.1 and 7 that `-ErrorAction Stop` from a class method yields `<ID>,<function>` with `TargetObject` intact, which the `-split ","` handles.
+- D25 race not worsened; slightly better, since 1.0.0's `Test-Path` (which follows a link) after the check is gone.
+- Low: unit tests mock the refusal with a bare ID; add one test where the double emits it via `Write-Error -ErrorId` from an advanced function, so the real `<ID>,<function>` form is covered (Pshelly). Informational: unreadable `Zone.Identifier` gives no warning (unchanged from 1.0.0).
+
 ## 2026-12-16 (1.0.1: function consolidation)
 
 - Agents: the consultant, Pshelly.
