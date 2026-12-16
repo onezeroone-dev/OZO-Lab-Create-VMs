@@ -4,8 +4,10 @@ Last handoff: 2026-12-13
 
 **2026-12-16, 1.0.1 on `development` (function consolidation, D27):** the
 script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions in place of its own
-copies; nothing else changes for operators. 380/380 on 7 and 5.1, PSSA 0
-(Pshelly; not yet audited by Contesta). Release only after OZO 1.10.0 and
+copies; nothing else changes for operators. 381/381 on 7 and 5.1, PSSA 0;
+audited by Contesta 2026-12-16, green and sound, and her two test fixes are
+in (Pshelly: the `#Requires` refusal is matched by its own message and the
+module name case-sensitively; the Hyper-V stubs print a marker). Release only after OZO 1.10.0 and
 OZOFiles 1.3.0 are published; the unit tests need both repos cloned beside
 this one (KNOWLEDGE.md).
 

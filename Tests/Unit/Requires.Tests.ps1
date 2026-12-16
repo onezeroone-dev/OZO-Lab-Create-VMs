@@ -35,8 +35,8 @@ BeforeAll {
     $Stub.Add('# --- TEST STUBS: every Hyper-V and Dism command the script calls throws unless overridden below ---')
     ForEach ($Name in $HyperVNames) { $Stub.Add('Function global:' + $Name + ' { [CmdletBinding()] Param ([Parameter(ValueFromRemainingArguments = $true)] $Rest) throw "STUB: unexpected ' + $Name + '" }') }
     $Stub.Add('Function global:Get-WindowsOptionalFeature { [CmdletBinding()] Param ([Switch]$Online, [String]$FeatureName) [PSCustomObject]@{ FeatureName = $FeatureName; State = $env:OZO_CVM_FEATURE } }')
-    $Stub.Add('Function global:Get-VMSwitch { [CmdletBinding()] Param () [PSCustomObject]@{ Name = "OZO Child Switch" } }')
-    $Stub.Add('Function global:Get-VM { [CmdletBinding()] Param () ForEach ($N in @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client", "OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian")) { [PSCustomObject]@{ Name = $N; Id = [Guid]::NewGuid() } } }')
+    $Stub.Add('Function global:Get-VMSwitch { [CmdletBinding()] Param () [Console]::WriteLine("STUB CALLED Get-VMSwitch"); [PSCustomObject]@{ Name = "OZO Child Switch" } }')
+    $Stub.Add('Function global:Get-VM { [CmdletBinding()] Param () [Console]::WriteLine("STUB CALLED Get-VM"); ForEach ($N in @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client", "OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian")) { [PSCustomObject]@{ Name = $N; Id = [Guid]::NewGuid() } } }')
     $Stub.Add('ForEach ($StubModule in @(Get-Module -Name OZO, OZOFiles, OZOLogger)) { [Console]::WriteLine("STUB MODULE " + $StubModule.Name + " " + $StubModule.Version + " " + $StubModule.ModuleBase) }')
     $Stub.Add('# --- END TEST STUBS ---')
     $Copy = [System.Collections.Generic.List[String]]::new()
@@ -113,6 +113,9 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles 1\.3\.0 " + [Regex]::Escape($script:DevOZOFilesBase) + "\s*$")
         $Run.Out | Should -Match "(?m)^LOG Information: OZO Linux Lab Debian: Skipped\. VM already exists; skipping\.\s*$"
         $Run.Out | Should -Match "(?m)^LOG Information: Process complete\.\s*$"
+        # The stubs ran, not real Hyper-V commands standing in for them
+        $Run.Out | Should -Match "(?m)^STUB CALLED Get-VMSwitch\s*$"
+        $Run.Out | Should -Match "(?m)^STUB CALLED Get-VM\s*$"
         $Run.Out | Should -Not -Match "STUB: unexpected"
         $Run.Code | Should -Be 0
     }
@@ -121,6 +124,8 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Run.Out | Should -Match "(?m)^STUB MODULE OZO 1\.10\.0 "
         $Run.Out | Should -Match "(?m)^LOG Error: The Hyper-V feature is not enabled\."
         $Run.Out | Should -Match "(?m)^LOG Error: OZO AD Lab Windows Client: Invalid\. "
+        # The switch stub ran, not the real Get-VMSwitch
+        $Run.Out | Should -Match "(?m)^STUB CALLED Get-VMSwitch\s*$"
         $Run.Out | Should -Not -Match "STUB: unexpected"
         $Run.Code | Should -Be 1
     }
@@ -137,7 +142,13 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         If ($Qualifying.Count -gt 0) { Set-ItResult -Skipped -Because ($Name + " " + $Minimum + " or later is installed where the child finds it: " + ($Qualifying -join "; ")); return }
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $Folders
         $Run.Out | Should -Not -Match "(?m)^(LOG|STUB MODULE) "
-        $Run.Out | Should -Match ([Regex]::Escape($Name))
+        # The refusal is #Requires' own, naming the module case-sensitively, because a case-insensitive "OZO" also matches the file name in any error's position line; 5.1 lists the missing modules, 7 names the module and its minimum
+        $Run.Out | Should -Match "ScriptRequiresMissingModules|cannot be found with ModuleVersion"
+        If ($Key -eq "51") {
+            $Run.Out | Should -CMatch ("are missing: " + [Regex]::Escape($Name) + "\.")
+        } Else {
+            $Run.Out | Should -CMatch ("The module '" + [Regex]::Escape($Name) + "' cannot be found with ModuleVersion '" + [Regex]::Escape($Minimum) + "'")
+        }
         $Run.Code | Should -Be 1
     }
 }
