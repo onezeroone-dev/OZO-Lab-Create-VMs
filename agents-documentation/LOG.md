@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-16 (Contesta: official audit of 1.0.1, green and sound)
+
+- Agents: Contesta. Scope: 4eae774, 162af6d, 8e461d3; focus on `Requires.Tests.ps1`, the five refusal tests in `Create.Tests.ps1` (:1411-1470) and the CIM fakes moved to `-ModuleName OZO`. Code and tests not edited.
+- Official run, unelevated, with the sibling OZO and OZOFiles `development` repos: **381/381 on 7.6.11 and 5.1.26100** (Pester 6.2.0), exit 0, none skipped (380 plus 8e461d3's test).
+- Mutants (scratch copy, on 7; RQ children ran 5.1 and 7), **14 of 14 killed**: K1 no `-split ","` on the error ID (also killed by the real-junction test, so PaulBlart's Low is **closed by 8e461d3**), K2 module refusal not kept, K3 Unchecked worded as a link, K4 any error refuses, K5 TargetObject dropped, K6 no `-ErrorAction Stop` on `Get-OZOUserDownloadsPath`, K7 `#Requires` OZO 1.9.0, K8 OZO dropped from `#Requires`, K9 OZOFiles 1.2.0, K10 never a link, K11 never marked, K12 no desktop SIDs, K13 SID for the name, T1 CIM mock without `-ModuleName OZO` (49 failures: the moved fakes are reached and still prove the behaviour).
+- Hollow (minor, Pshelly): `Tests/Unit/Requires.Tests.ps1:140` `Should -Match ([Regex]::Escape($Name))` always matches "OZO" in `ozo-lab-create-vms.ps1` (case-insensitive); exit 1 and no LOG/STUB lines carry the test. Match `ScriptRequiresMissingModules|cannot be found with ModuleVersion` and the module name case-sensitively (5.1: `missing: OZO.`; 7: `module 'OZO'`).
+- Note (Pshelly): the RQ child's Hyper-V stubs are `global:` functions (pitfall); fail-safe, since `OZO Child Switch` doesn't exist, but RQ1 can't tell a stub from the real `Get-VM` on this host. Optional: have `Get-VMSwitch`'s stub print a marker and assert it.
+
 ## 2026-12-16 (PaulBlart: security review of 1.0.1)
 
 - Agents: PaulBlart. Scope: `git diff 16de1a1 4eae774`, focus on whose Downloads folder an elevated run trusts (`FindDownloads`, `GetLinkProblem`, D27). Read only.
