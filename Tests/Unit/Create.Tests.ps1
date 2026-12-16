@@ -1412,7 +1412,7 @@ Describe "Desktop account's Downloads" {
         @{ Case = "as a link that is no longer one by the second check"; ErrorId = "OZODownloadsPathIsLink"; Reason = "is a link" }
         @{ Case = "because it can't be checked for a link"; ErrorId = "OZODownloadsPathUnchecked"; Reason = "can't be checked for a link" }
     ) {
-        # The real folder is no link, so the script's own second check finds nothing; the refusal must still stand, for the module's reason
+        # The real folder isn't a link, so the script's own second check finds nothing; the refusal must still stand, for the module's reason
         Add-FakeExplorer -Sid $script:DesktopSid
         $Refused = $script:DesktopDownloads
         Mock -CommandName Get-OZOUserDownloadsPath -MockWith { throw [System.Management.Automation.ErrorRecord]::new([System.IO.IOException]::new("Injected refusal"), $ErrorId, [System.Management.Automation.ErrorCategory]::SecurityError, $Refused) }
@@ -1488,7 +1488,7 @@ Describe "Desktop account's Downloads" {
         $Expected[$Index] = "Invalid"
         $Results.Status | Should -Be $Expected
         $Results[$Index].Messages | Should -Be @("Refusing to use '" + $LinkPath + "', because it is a link. It's in another account's Downloads folder, where a link could lead anywhere, such as to another computer. Give the ISO's path with -" + $Key + "ISOPath, or replace the link with the ISO itself.")
-        # The recorder was reached for ISOs in the desktop account's Downloads (OZO's Get-OZOUserDownloadsPath now checks the folder itself), but never with the link
+        # The recorder was reached for ISOs in the desktop account's Downloads, but never with the link; the OZO module's Get-OZOUserDownloadsPath now checks the folder itself
         @((Get-OZOTestState).TestedPaths | Where-Object { $_.StartsWith($script:DesktopDownloads + "\") }).Count | Should -BeGreaterThan 0
         (Get-OZOTestState).TestedPaths | Should -Not -Contain $LinkPath
     }

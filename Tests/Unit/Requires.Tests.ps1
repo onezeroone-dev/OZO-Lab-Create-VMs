@@ -1,3 +1,4 @@
+# Tests of the script's #Requires module prerequisites and exit codes, in a -File child of each edition, with the development OZO and OZOFiles modules and a fake OZOLogger (1.0.1)
 BeforeAll {
     # Load the test doubles, which import the development OZO and OZOFiles modules and refuse an elevated session
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestDoubles.ps1")
@@ -21,7 +22,7 @@ BeforeAll {
         return (Join-Path -Path $script:Root -ChildPath $Folder)
     }
     $script:LoggerFolder = New-FakeModule -Folder "Logger" -Name "OZOLogger" -Version "1.2.1" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body 'Function New-OZOLogger { $Logger = [PSCustomObject]@{}; $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ([String]$Message, [String]$Level) [Console]::WriteLine("LOG " + $Level + ": " + $Message) }; $Logger }'
-    # The versions just below the minimums, so a test that passes on an older minimum can't pass by accident
+    # Create versions just below the minimums, so a script that still asks for the older minimums fails RQ3
     $script:OldOZOFolder = New-FakeModule -Folder "OldOZO" -Name "OZO" -Version "1.9.1" -Guid "c3ef00b7-bd75-482f-bbe1-9291799943b9" -Body 'Function Get-OZOFakeOld { "old" }'
     $script:OldOZOFilesFolder = New-FakeModule -Folder "OldOZOFiles" -Name "OZOFiles" -Version "1.2.0" -Guid "00000000-0000-0000-0000-0000000000f1" -Body 'Function Test-OZOPath { $true }'
     $script:SystemModules = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\Modules"
@@ -84,7 +85,7 @@ BeforeAll {
         }
         return [PSCustomObject]@{ Out = ($Lines -join "`n"); Lines = $Lines; Code = $Code }
     }
-    # Return the folders, among those the child really searches, that hold a copy of the module at or above the minimum outside the given folders (powershell-pitfalls.md: ask the child for its PSModulePath)
+    # Return the folders, among those the child really searches, that hold a copy of the module at or above the minimum, which would let the child pass RQ3 (powershell-pitfalls.md: ask the child for its PSModulePath)
     Function Get-QualifyingCopy {
         Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Name, [String]$Minimum)
         $Probe = Invoke-Child -Exe $Exe -ModuleFolders $ModuleFolders -Command @(("@(Get-Module -ListAvailable -Name " + $Name + " | Where-Object { `$_.Version -ge [Version]'" + $Minimum + "' } | ForEach-Object { `$_.ModuleBase })"))
