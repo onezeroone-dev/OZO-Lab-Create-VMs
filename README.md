@@ -73,7 +73,7 @@ The script logs a warning if creating the VMs could leave less than 50 GB free o
 ## Prerequisites
 - A Windows Hyper-V host prepared with [ozo-lab-implement-prerequisites](https://github.com/onezeroone-dev/OZO-Lab-Implement-Prerequisites) `-Installation`, as described in [OZO Lab Part III: Installation Prerequisites](https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/): Hyper-V enabled and the host restarted, and the `OZO Lab NAT` switch created. The script checks both before it creates anything. The Linux lab needs the same host preparation, but not the Active Directory VMs themselves.
 - Windows PowerShell 5.1 or PowerShell 7, run as Administrator.
-- The [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.2.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
+- The [OZO](https://github.com/onezeroone-dev/OZO-PowerShell-Module) module, version 1.10.0 or later, the [OZOFiles](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) module, version 1.3.0 or later, and the [OZOLogger](https://github.com/onezeroone-dev/OZOLogger-PowerShell-Module) module, version 1.2.1 or later.
 - The installation ISOs:
   - for the Active Directory lab, the two custom ISOs, `OZO-AD-Lab-Windows-Server.iso` and `OZO-AD-Lab-Windows-Client.iso`;
   - for the Linux lab, the two customized ISOs that `ozo-lab-customize-isos` makes, `OZO-Linux-Lab-AlmaLinux.iso` and `OZO-Linux-Lab-Debian.iso`. You can use stock ISOs (the distributions' own, unchanged) instead, but then you install each VM by hand: the AlmaLinux 10 boot ISO for x86_64, from [the AlmaLinux download page](https://almalinux.org/get-almalinux/), and the Debian 13 netinst ISO for amd64, from [the Debian network install page](https://www.debian.org/distrib/netinst).
@@ -100,7 +100,7 @@ If a custom or customized ISO that the script finds by its default name is marke
 This script is published to the [PowerShell Gallery](https://learn.microsoft.com/powershell/gallery/overview). In an Administrator PowerShell session, run:
 
 ```powershell
-Install-Module -Name OZOFiles, OZOLogger
+Install-Module -Name OZO, OZOFiles, OZOLogger
 Install-Script -Name ozo-lab-create-vms
 ```
 
@@ -300,13 +300,13 @@ This script replaces two earlier scripts. `ozo-ad-lab-create-vms` stays on the P
 What changed:
 
 - The default switch is `OZO Lab NAT`. An existing `OZO AD Lab NAT` switch is found and used, so an existing host keeps working without changes.
-- The script no longer needs the OZO module.
+- Version 1.0.0 didn't need the OZO module; version 1.0.1 does again (1.10.0 or later), because it uses the module's shared functions to find the desktop account and its *Downloads* folder.
 - Checkpoints are off for every VM, and DHCP guard and router guard are on for every VM except the domain controller.
 - The output objects are `OZOLabVMResult` objects, with the new `Lab`, `DynamicMemory` and `SecureBoot` properties.
 - VMs that already exist aren't changed; to give an existing VM the new settings, remove it and run the script again, or change it with the Hyper-V cmdlets.
 
 ## Running the tests
-The unit tests are in the `Tests` folder and use [Pester](https://pester.dev) 5.5 or later. They replace Hyper-V, OZOFiles and OZOLogger with test doubles, so they don't need the OZO modules, and they never create, change or start a VM. They must not be run in an elevated session. Three safeguards keep them away from the real Hyper-V: the test script refuses to run elevated, any Hyper-V command without a specific mock throws, and the fake disks are created only under the Pester test drive (`TestDrive`). From the repository root, in a session that isn't elevated, run them in both PowerShell 7 and Windows PowerShell 5.1:
+The unit tests are in the `Tests` folder and use [Pester](https://pester.dev) 5.5 or later. They replace Hyper-V and OZOLogger with test doubles, and they never create, change or start a VM. They must not be run in an elevated session. Three safeguards keep them away from the real Hyper-V: the test script refuses to run elevated, any Hyper-V command without a specific mock throws, and the fake disks are created only under the Pester test drive (`TestDrive`). They use the development copies of the OZO and OZOFiles modules (the script needs versions that may not be published yet), so clone [OZO-PowerShell-Module](https://github.com/onezeroone-dev/OZO-PowerShell-Module) and [OZOFiles-PowerShell-Module](https://github.com/onezeroone-dev/OZOFiles-PowerShell-Module) beside this repository, on their `development` branches; the tests stop if either is missing or too old. Some tests run a copy of the script in a new Windows PowerShell 5.1 and PowerShell 7 process, to check its module requirements and exit codes. From the repository root, in a session that isn't elevated, run them in both PowerShell 7 and Windows PowerShell 5.1:
 
 ```powershell
 pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1
@@ -322,7 +322,7 @@ Invoke-ScriptAnalyzer -Path . -Recurse -Settings .\PSScriptAnalyzerSettings.psd1
 ```
 
 ### Live tests
-The live tests in `Tests\Live` create, check and remove a **real Hyper-V VM**. Run them only on a disposable Hyper-V host, in an elevated session, with the OZOFiles and OZOLogger modules installed. You opt in by setting the `OZO_LIVE_TESTS` environment variable to `1`; without it, the tests stop before anything is created. Replace the ISO path with the path of a real ISO file:
+The live tests in `Tests\Live` create, check and remove a **real Hyper-V VM**. Run them only on a disposable Hyper-V host, in an elevated session, with the OZO, OZOFiles and OZOLogger modules installed. You opt in by setting the `OZO_LIVE_TESTS` environment variable to `1`; without it, the tests stop before anything is created. Replace the ISO path with the path of a real ISO file:
 
 ```powershell
 $Env:OZO_LIVE_TESTS = "1"

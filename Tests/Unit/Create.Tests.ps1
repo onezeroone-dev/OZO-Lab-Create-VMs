@@ -1260,7 +1260,7 @@ Describe "Desktop account's Downloads" {
         If ($OwnerSid -eq "current") {
             Add-FakeExplorer -Sid ([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
         } ElseIf ($OwnerSid -eq "error") {
-            Mock -CommandName Get-CimInstance -MockWith { throw "Injected CIM failure" }
+            Mock -CommandName Get-CimInstance -ModuleName OZO -MockWith { throw "Injected CIM failure" }
         } ElseIf ($OwnerSid -ne "none") {
             Add-FakeExplorer -Sid $OwnerSid -Program $FakeExe -ReturnValue $Code
         }
@@ -1270,7 +1270,7 @@ Describe "Desktop account's Downloads" {
         $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
         ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Downloads"
         # The desktop account was looked for, so the fake was reached, but no profile was
-        Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+        Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly
     }
     It "looks in the running account's Downloads, without a message, when explorer.exe's path is <Case>" -ForEach @(
         @{ Case = "null"; ProgramPath = $null }
@@ -1282,8 +1282,8 @@ Describe "Desktop account's Downloads" {
         $LASTEXITCODE | Should -Be 0
         $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
         ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Downloads"
-        Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
-        Should -Invoke -CommandName Invoke-CimMethod -Times 0 -Exactly
+        Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly
+        Should -Invoke -CommandName Invoke-CimMethod -ModuleName OZO -Times 0 -Exactly
     }
     It "ignores another account's explorer.exe that isn't Windows' own, listed <Order>" -ForEach @(@{ Order = "first" }, @{ Order = "last" }) {
         If ($Order -eq "first") { Add-FakeExplorer -Sid $script:OtherSid -Program "Temp\explorer.exe" }
@@ -1304,7 +1304,7 @@ Describe "Desktop account's Downloads" {
     ) {
         $Unreadable = $script:OtherSid
         If ($Case -eq "lookup throws") {
-            Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith { throw "Injected owner failure" } -ParameterFilter { $InputObject.Sid -eq $Unreadable }
+            Mock -CommandName Invoke-CimMethod -ModuleName OZO -RemoveParameterType InputObject -MockWith { throw "Injected owner failure" } -ParameterFilter { $InputObject.Sid -eq $Unreadable }
         }
         If ($Order -eq "first") { Add-FakeExplorer -Sid $Unreadable -ReturnValue $Code }
         Add-FakeExplorer -Sid $script:DesktopSid
@@ -1315,8 +1315,8 @@ Describe "Desktop account's Downloads" {
         $Results.ISOPath | Should -Be @($script:ISONames | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
         ((Get-OZOTestLogMessage) -join " ") | Should -Not -Match "Downloads"
         # The unreadable owner was asked for, but no profile was
-        Should -Invoke -CommandName Invoke-CimMethod -Times $Calls -Exactly
-        Should -Invoke -CommandName Get-CimInstance -Times 1 -Exactly
+        Should -Invoke -CommandName Invoke-CimMethod -ModuleName OZO -Times $Calls -Exactly
+        Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 1 -Exactly
     }
     It "names the desktop account, not its SID, when Windows knows its name" {
         $SystemSid = "S-1-5-18"
@@ -1340,7 +1340,7 @@ Describe "Desktop account's Downloads" {
         If ($Break -eq "path") { (Get-OZOTestState).Profiles[$script:DesktopSid] = "" }
         If ($Break -eq "folder" -or $Break -eq "file") { [System.IO.Directory]::Delete($script:DesktopDownloads, $true) }
         If ($Break -eq "file") { [System.IO.File]::WriteAllText($script:DesktopDownloads, "not a folder") }
-        If ($Break -eq "query") { Mock -CommandName Get-CimInstance -MockWith { throw "Injected profile failure" } -ParameterFilter { $ClassName -eq "Win32_UserProfile" } }
+        If ($Break -eq "query") { Mock -CommandName Get-CimInstance -ModuleName OZO -MockWith { throw "Injected profile failure" } -ParameterFilter { $ClassName -eq "Win32_UserProfile" } }
         $Parameters = Get-DefaultParameter -Mode "AD"
         $Results = @(& $script:ScriptUnderTest @Parameters)
         $LASTEXITCODE | Should -Be 0
@@ -1375,7 +1375,7 @@ Describe "Desktop account's Downloads" {
         $Results = @(& $script:ScriptUnderTest @Parameters)
         $LASTEXITCODE | Should -Be 0
         @($Results.Status | Sort-Object -Unique) | Should -Be @("Created")
-        Should -Invoke -CommandName Get-CimInstance -Times 0 -Exactly
+        Should -Invoke -CommandName Get-CimInstance -ModuleName OZO -Times 0 -Exactly
     }
     It "uses the given path for one ISO and the desktop account's Downloads for the other" {
         Add-FakeExplorer -Sid $script:DesktopSid
@@ -1408,6 +1408,61 @@ Describe "Desktop account's Downloads" {
         (Get-OZOTestState).TestedPaths | Should -Contain $Parameters["DebianISOPath"]
         @((Get-OZOTestState).TestedPaths | Where-Object { $_.StartsWith($LinkPath) }) | Should -BeNullOrEmpty
     }
+    It "refuses the desktop account's Downloads, naming it, when OZO refuses it <Case> (1.0.1)" -ForEach @(
+        @{ Case = "as a link that is no longer one by the second check"; ErrorId = "OZODownloadsPathIsLink"; Reason = "is a link" }
+        @{ Case = "because it can't be checked for a link"; ErrorId = "OZODownloadsPathUnchecked"; Reason = "can't be checked for a link" }
+    ) {
+        # The real folder isn't a link, so the script's own second check finds nothing; the refusal must still stand, for the module's reason
+        Add-FakeExplorer -Sid $script:DesktopSid
+        $Refused = $script:DesktopDownloads
+        Mock -CommandName Get-OZOUserDownloadsPath -MockWith { throw [System.Management.Automation.ErrorRecord]::new([System.IO.IOException]::new("Injected refusal"), $ErrorId, [System.Management.Automation.ErrorCategory]::SecurityError, $Refused) }
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Status | Should -Be @("Invalid", "Invalid")
+        $Results[0].Messages | Should -Be @("Refusing to look for the ISO in '" + $Refused + "', the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, because it " + $Reason + ". A link in another account's folder could lead anywhere, such as to another computer. Give the ISO's path with -ServerISOPath.")
+        $DesktopSid = $script:DesktopSid
+        Should -Invoke -CommandName Get-OZOUserDownloadsPath -Times 1 -Exactly -ParameterFilter { $Sid -eq $DesktopSid }
+    }
+    It "refuses the desktop account's Downloads when OZO's refusal carries the function name in its ID, as Write-Error -ErrorId gives it (1.0.1)" {
+        # An advanced function in this scope hides the module's, so the script's own call (with -ErrorAction Stop, from the class method) reaches it; Write-Error then gives the real "<ID>,<function>" form, which a thrown ErrorRecord doesn't
+        Add-FakeExplorer -Sid $script:DesktopSid
+        $Refused = $script:DesktopDownloads
+        Function Get-OZOUserDownloadsPath {
+            [CmdletBinding()]
+            Param ([Parameter(Mandatory = $true)][String] $Sid)
+            Write-Error -Message ("Injected refusal for " + $Sid) -ErrorId "OZODownloadsPathIsLink" -Category SecurityError -TargetObject $Refused
+        }
+        # Prove the double gives the qualified form the script must split
+        $Caught = $null
+        Try { Get-OZOUserDownloadsPath -Sid $script:DesktopSid -ErrorAction Stop } Catch { $Caught = $_ }
+        $Caught.FullyQualifiedErrorId | Should -Be "OZODownloadsPathIsLink,Get-OZOUserDownloadsPath"
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results.Status | Should -Be @("Invalid", "Invalid")
+        $Results[0].Messages | Should -Be @("Refusing to look for the ISO in '" + $Refused + "', the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, because it is a link. A link in another account's folder could lead anywhere, such as to another computer. Give the ISO's path with -ServerISOPath.")
+    }
+    It "warns and looks in the running account's Downloads when OZO fails for another reason (1.0.1)" {
+        Add-FakeExplorer -Sid $script:DesktopSid
+        $Refused = $script:DesktopDownloads
+        Mock -CommandName Get-OZOUserDownloadsPath -MockWith { throw [System.Management.Automation.ErrorRecord]::new([System.InvalidOperationException]::new("Injected failure"), "SomethingElse", [System.Management.Automation.ErrorCategory]::NotSpecified, $Refused) }
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 0
+        $Results.ISOPath | Should -Be @($script:ISONames[0, 1] | ForEach-Object { Join-Path -Path $script:RunningDownloads -ChildPath $_ })
+        @(Get-OZOTestLogMessage -Level Warning) | Should -Be @("Unable to find the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, so looking for the ISOs in " + $script:RunningDownloads + ".")
+    }
+    It "refuses the desktop account's Downloads, with the reason, when it can't be checked for a link (1.0.1)" {
+        # OZO returns the folder, but by the script's own second check it can't be read; the brackets in its name make no difference to a literal path
+        Add-FakeExplorer -Sid $script:DesktopSid
+        $Unreadable = $script:DesktopDownloads
+        Mock -CommandName Get-OZOReparsePoint -MockWith { throw [System.UnauthorizedAccessException]::new("Injected access denied") } -ParameterFilter { $LiteralPath -eq $Unreadable }
+        $Parameters = Get-DefaultParameter -Mode "AD"
+        $Results = @(& $script:ScriptUnderTest @Parameters)
+        $LASTEXITCODE | Should -Be 1
+        $Results[1].Messages | Should -Be @("Refusing to look for the ISO in '" + $script:DesktopDownloads + "', the Downloads folder of " + $script:DesktopSid + ", who is signed in to this desktop, because it can't be checked for a link (Injected access denied). A link in another account's folder could lead anywhere, such as to another computer. Give the ISO's path with -ClientISOPath.")
+    }
     It "refuses <File> in another account's Downloads when it is a link, without opening it or falling back" -ForEach @(
         @{ File = "OZO-AD-Lab-Windows-Server.iso"; Index = 0; Key = "Server" }
         @{ File = "OZO-AD-Lab-Windows-Client.iso"; Index = 1; Key = "Client" }
@@ -1433,7 +1488,8 @@ Describe "Desktop account's Downloads" {
         $Expected[$Index] = "Invalid"
         $Results.Status | Should -Be $Expected
         $Results[$Index].Messages | Should -Be @("Refusing to use '" + $LinkPath + "', because it is a link. It's in another account's Downloads folder, where a link could lead anywhere, such as to another computer. Give the ISO's path with -" + $Key + "ISOPath, or replace the link with the ISO itself.")
-        (Get-OZOTestState).TestedPaths | Should -Contain $script:DesktopDownloads
+        # The recorder was reached for ISOs in the desktop account's Downloads, but never with the link; the OZO module's Get-OZOUserDownloadsPath now checks the folder itself
+        @((Get-OZOTestState).TestedPaths | Where-Object { $_.StartsWith($script:DesktopDownloads + "\") }).Count | Should -BeGreaterThan 0
         (Get-OZOTestState).TestedPaths | Should -Not -Contain $LinkPath
     }
     It "names the customized ISO when every path is a link" {

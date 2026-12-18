@@ -29,18 +29,45 @@ Describe "Script file" {
     It "spells every return keyword in lowercase" {
         @($script:Tokens | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Return -and $_.Text -cne "return" }).Count | Should -Be 0
     }
-    It "requires elevation, Windows PowerShell 5.1 or later, and OZOFiles 1.2.0 and OZOLogger 1.2.1 or later" {
+    It "requires elevation, Windows PowerShell 5.1 or later, and OZO 1.10.0, OZOFiles 1.3.0 and OZOLogger 1.2.1 or later" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
         $Modules = @{}
         ForEach ($Module in $Requirements.RequiredModules) { $Modules[$Module.Name] = $Module.Version }
-        $Modules["OZOFiles"] | Should -Be ([Version]"1.2.0")
+        $Modules.Keys.Count | Should -Be 3
+        $Modules["OZO"] | Should -Be ([Version]"1.10.0")
+        $Modules["OZOFiles"] | Should -Be ([Version]"1.3.0")
         $Modules["OZOLogger"] | Should -Be ([Version]"1.2.1")
     }
-    It "doesn't require the OZO module, which the old AD script used only for checks that #Requires -RunAsAdministrator now covers" {
-        @($script:Ast.ScriptRequirements.RequiredModules | Where-Object { $_.Name -eq "OZO" }).Count | Should -Be 0
+    It "doesn't use the old AD script's OZO checks, which #Requires -RunAsAdministrator covers" {
         $script:Text | Should -Not -Match 'Get-OZOUserInteractive|Test-OZOLocalAdministrator|Test-OZOHyperVAdministrator'
+    }
+    It "uses the OZO and OZOFiles functions instead of its own copies (1.0.1)" {
+        # The module functions are called, unqualified, so that the tests' mocks reach them
+        $Called = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+        ForEach ($Name in @("Get-OZODesktopUserSid", "Get-OZOUserDownloadsPath", "Resolve-OZOAccountName", "Get-OZOReparsePoint", "Test-OZOZoneIdentifier")) {
+            $Called | Should -Contain $Name
+        }
+        $script:Text | Should -Not -Match '\b(OZO|OZOFiles)\\'
+        # The copies, and the CIM and attribute reads they made, are gone
+        $Methods = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.FunctionMemberAst] }, $true) | ForEach-Object { $_.Name })
+        ForEach ($Name in @("GetDesktopSids", "GetDownloadsDirectory", "GetAccountName", "TestSidFormat", "TestDownloadMark")) {
+            $Methods | Should -Not -Contain $Name
+        }
+        $Called | Should -Not -Contain "Get-CimInstance"
+        $Called | Should -Not -Contain "Invoke-CimMethod"
+        $script:Text | Should -Not -Match 'GetAttributes|Zone\.Identifier'
+    }
+    It "passes -ErrorAction Stop to Get-OZOUserDownloadsPath and Get-OZOReparsePoint, so their refusals reach the Catch blocks (1.0.1)" {
+        $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and @("Get-OZOUserDownloadsPath", "Get-OZOReparsePoint") -contains $Node.GetCommandName() }, $true))
+        $Calls.Count | Should -Be 2
+        ForEach ($Call in $Calls) {
+            $ErrorAction = $Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "ErrorAction" }
+            $Index = [Array]::IndexOf($Call.CommandElements, $ErrorAction)
+            $Index | Should -BeGreaterThan 0 -Because $Call.Extent.Text
+            $Call.CommandElements[$Index + 1].Extent.Text | Should -Be "Stop" -Because $Call.Extent.Text
+        }
     }
     It "sets strict mode" {
         $script:Text | Should -Match '(?m)^Set-StrictMode -Version Latest'
@@ -52,21 +79,12 @@ Describe "Script file" {
         $WhatIfArgument = $Calls[0].CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "WhatIf" }
         $WhatIfArgument.Argument.Extent.Text | Should -Be '$false'
     }
-    It "passes -WhatIf:`$false and -Confirm:`$false to Invoke-CimMethod, which otherwise returns nothing under -WhatIf, so the script would look in the wrong Downloads folder, and prompts under -Confirm" {
-        # The Invoke-CimMethod mock obeys -WhatIf, so the "under -WhatIf" test in Create.Tests.ps1 covers that half too, but no test reaches -Confirm; check both in the source
-        $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Node.GetCommandName() -eq "Invoke-CimMethod" }, $true))
-        $Calls.Count | Should -Be 1
-        ForEach ($Name in @("WhatIf", "Confirm")) {
-            $Argument = $Calls[0].CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq $Name }
-            $Argument.Argument.Extent.Text | Should -Be '$false' -Because $Name
-        }
-    }
-    It "passes -ErrorAction Stop to every Hyper-V, Dism, CIM, PSDrive, Split-Path and Remove-Item call, so Try/Catch sees non-terminating errors" {
+    It "passes -ErrorAction Stop to every Hyper-V, Dism, PSDrive, Split-Path and Remove-Item call, so Try/Catch sees non-terminating errors" {
         $HyperVCommands = @("Get-VM", "New-VM", "Set-VM", "Set-VMMemory", "Set-VMProcessor", "New-VHD", "Add-VMHardDiskDrive", "Add-VMDvdDrive", "Set-VMFirmware", "Set-VMKeyProtector", "Enable-VMTPM", "Set-VMNetworkAdapter", "Get-VMIntegrationService", "Enable-VMIntegrationService", "Remove-VM", "Get-VMSwitch")
-        $Checked = @($HyperVCommands + @("Get-CimInstance", "Invoke-CimMethod", "Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
+        $Checked = @($HyperVCommands + @("Get-WindowsOptionalFeature", "Get-PSDrive", "Split-Path", "Remove-Item"))
         $Calls = @($script:Ast.FindAll({ Param ($Node) $Node -is [System.Management.Automation.Language.CommandAst] -and $Checked -contains $Node.GetCommandName() }, $true))
-        # Expect 27 calls: each listed command once, except Get-VM (validate, create and roll back) three times, and Get-CimInstance (processes and profiles), Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice
-        $Calls.Count | Should -Be 27
+        # Expect 24 calls: each listed command once, except Get-VM (validate, create and roll back) three times, and Set-VMMemory (static and dynamic) and Set-VMFirmware (Secure Boot off and on) twice; the CIM calls moved into the OZO module in 1.0.1
+        $Calls.Count | Should -Be 24
         ForEach ($Call in $Calls) {
             $ErrorAction = $Call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and $_.ParameterName -eq "ErrorAction" }
             $Index = [Array]::IndexOf($Call.CommandElements, $ErrorAction)
@@ -90,8 +108,8 @@ Describe "Script file" {
 }
 
 Describe "PSScriptInfo" {
-    It "has version 1.0.0 and its own GUID, not the old scripts' GUIDs" {
-        $script:Text | Should -Match '\.VERSION 1\.0\.0'
+    It "has version 1.0.1 and its own GUID, not the old scripts' GUIDs" {
+        $script:Text | Should -Match '(?m)\.VERSION 1\.0\.1\r?$'
         $script:Text | Should -Match '\.GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2'
         $script:Text | Should -Not -Match '15911562-b8c2-4cdc-bd8c-cdbe3265f746|e2071482-27a4-415c-b3db-43d5351d24bb'
     }
@@ -109,7 +127,7 @@ Describe "PSScriptInfo" {
         $Field.Count | Should -Be 1
         $Field[0].Trim() | Should -BeExactly ".EXTERNALMODULEDEPENDENCIES"
         # Every module the script needs must then be in #Requires, which is where Publish-Script reads the dependencies from
-        @($script:Ast.ScriptRequirements.RequiredModules.Name | Sort-Object) | Should -Be @("OZOFiles", "OZOLogger")
+        @($script:Ast.ScriptRequirements.RequiredModules.Name | Sort-Object) | Should -Be @("OZO", "OZOFiles", "OZOLogger")
     }
 }
 

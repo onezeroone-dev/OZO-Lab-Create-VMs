@@ -2,6 +2,47 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-17 (Contesta: pre-publication re-run at `9dcfa28`; green)
+
+- Agents: Contesta. Code and tests not edited.
+- Official run, unelevated, the documented commands from the repo root: **381 passed on Windows PowerShell 5.1.26100.10248 and PowerShell 7.6.11** (Pester 6.2.0, Windows 11 10.0.26300), exit 0, none skipped. Covers `9dcfa28`, made after the audit.
+- Refusal: with only OZO 1.9.1 and OZOFiles 1.2.0 installed, all 8 `Requires.Tests.ps1` tests ran (none skipped) and passed, the child-process refusals included.
+
+## 2026-12-16 (Pshelly: RQ3 probe hardened, from Contesta's Prerequisites audit)
+
+- Agents: Pshelly. Tests only; script unchanged.
+- `Get-QualifyingCopy` (`Requires.Tests.ps1`) skipped RQ3 on any non-blank probe line, so a probe error skipped instead of failing. The probe now prints a marker before each folder, only marked lines count, and a nonzero probe exit fails the test. RQ3 still skips, by design, when a qualifying OZO or OZOFiles is installed where the child looks (such as from the Gallery), since the refusal can't be shown then.
+
+## 2026-12-16 (Pshelly: comment placement)
+
+- Comment only, no version bump: the Downloads lookup's "any other failure" comment moved from after the `If`/`ElseIf` into the `Catch` block's opening comment. Script parses; no test depends on it.
+
+## 2026-12-16 (Contesta: official audit of 1.0.1, green and sound)
+
+- Agents: Contesta. Scope: 4eae774, 162af6d, 8e461d3; focus on `Requires.Tests.ps1`, the five refusal tests in `Create.Tests.ps1` (:1411-1470) and the CIM fakes moved to `-ModuleName OZO`. Code and tests not edited.
+- Official run, unelevated, with the sibling OZO and OZOFiles `development` repos: **381/381 on 7.6.11 and 5.1.26100** (Pester 6.2.0), exit 0, none skipped (380 plus 8e461d3's test).
+- Mutants (scratch copy, on 7; RQ children ran 5.1 and 7), **14 of 14 killed**: K1 no `-split ","` on the error ID (also killed by the real-junction test, so PaulBlart's Low is **closed by 8e461d3**), K2 module refusal not kept, K3 Unchecked worded as a link, K4 any error refuses, K5 TargetObject dropped, K6 no `-ErrorAction Stop` on `Get-OZOUserDownloadsPath`, K7 `#Requires` OZO 1.9.0, K8 OZO dropped from `#Requires`, K9 OZOFiles 1.2.0, K10 never a link, K11 never marked, K12 no desktop SIDs, K13 SID for the name, T1 CIM mock without `-ModuleName OZO` (49 failures: the moved fakes are reached and still prove the behaviour).
+- Hollow (minor, Pshelly): `Tests/Unit/Requires.Tests.ps1:140` `Should -Match ([Regex]::Escape($Name))` always matches "OZO" in `ozo-lab-create-vms.ps1` (case-insensitive); exit 1 and no LOG/STUB lines carry the test. Match `ScriptRequiresMissingModules|cannot be found with ModuleVersion` and the module name case-sensitively (5.1: `missing: OZO.`; 7: `module 'OZO'`).
+- Note (Pshelly): the RQ child's Hyper-V stubs are `global:` functions (pitfall); fail-safe, since `OZO Child Switch` doesn't exist, but RQ1 can't tell a stub from the real `Get-VM` on this host. Optional: have `Get-VMSwitch`'s stub print a marker and assert it.
+
+## 2026-12-16 (PaulBlart: security review of 1.0.1)
+
+- Agents: PaulBlart. Scope: `git diff 16de1a1 4eae774`, focus on whose Downloads folder an elevated run trusts (`FindDownloads`, `GetLinkProblem`, D27). Read only.
+- No critical, high or medium findings. Every path fails closed: a refusal (`OZODownloadsPathIsLink` / `OZODownloadsPathUnchecked`) is kept even if the second check passes; any other failure falls back to the running account's own Downloads, never the other account's. Verified on 5.1 and 7 that `-ErrorAction Stop` from a class method yields `<ID>,<function>` with `TargetObject` intact, which the `-split ","` handles.
+- D25 race not worsened; slightly better, since 1.0.0's `Test-Path` (which follows a link) after the check is gone.
+- Low: unit tests mock the refusal with a bare ID; add one test where the double emits it via `Write-Error -ErrorId` from an advanced function, so the real `<ID>,<function>` form is covered (Pshelly). Informational: unreadable `Zone.Identifier` gives no warning (unchanged from 1.0.0).
+
+## 2026-12-16 (1.0.1: function consolidation)
+
+- Agents: the consultant, Pshelly.
+- The script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions instead of its own copies (D27); version 1.0.1, README prerequisites and CHANGELOG updated.
+- Tests load the development modules from the sibling repos; CIM fakes moved to `-ModuleName OZO`; new tests for the refusal mapping and a `-File` child test of `#Requires` and exit codes on 5.1 and 7 (`Requires.Tests.ps1`). 380/380 on both editions, PSSA 0; mutants (1.0.0 script, refusal fallback removed, wrong error ID) all caught.
+
+## 2026-12-13 (merge-release 1.0.0)
+
+- Agents: the consultant.
+- Squash-merged PR #1 (b16c388); released v1.0.0 (immutable): https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.0. `development` rebuilt from `main`. Next: the human signs and publishes (OZO-Publish-PowerShell).
+
 ## 2026-12-10 (D25 audited, reviewed and documented)
 
 - Agents: the consultant, Contesta, PaulBlart, Commela.

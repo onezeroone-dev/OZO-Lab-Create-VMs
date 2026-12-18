@@ -4,9 +4,11 @@
     .DESCRIPTION
     Dot-source this script in a BeforeAll block, then call New-OZOScriptUnderTest once and Add-OZOTestMock in a BeforeEach block.
 
-    The script declares #Requires -RunAsAdministrator and #Requires -Modules, so it can't run in a session that isn't elevated or that lacks OZOFiles and OZOLogger. New-OZOScriptUnderTest writes a copy without the #Requires lines under the Pester TestDrive; the script itself is not changed, and the tests check that its #Requires lines are still there.
+    The script declares #Requires -RunAsAdministrator and #Requires -Modules, so it can't run in a session that isn't elevated or that lacks OZO, OZOFiles and OZOLogger. New-OZOScriptUnderTest writes a copy without the #Requires lines under the Pester TestDrive; the script itself is not changed, and the tests check that its #Requires lines are still there.
 
-    If OZOLogger, OZOFiles, Dism or Hyper-V commands aren't installed, stub functions are defined so that Pester can mock them. Every test mocks them, so the real commands never run. Remove-OZOTestState removes the stubs in AfterAll.
+    The script requires OZO 1.10.0 and OZOFiles 1.3.0, so this file imports the development copies of both, cloned beside this repo on their development branches (never a copy from the PowerShell Gallery), and throws if they are missing, older, or another copy is already loaded. The OZO functions that find the desktop account run for real against fake CIM results (mocked with -ModuleName OZO); the OZOFiles link and download-mark checks run for real on the Pester TestDrive. OZOFiles requires OZOLogger 1.1.0; if no such OZOLogger is installed, a stand-in that satisfies that requirement is loaded (every test mocks New-OZOLogger).
+
+    If Dism or Hyper-V commands aren't installed, stub functions are defined so that Pester can mock them. Every test mocks them, so the real commands never run. Remove-OZOTestState removes the stubs in AfterAll.
 
     Three safeguards keep the tests away from the real Hyper-V: this script throws when it's loaded in an elevated session; Add-OZOTestFailClosedMock makes every Hyper-V command without a specific mock throw; and the fake New-VM and New-VHD refuse any path outside the Pester TestDrive.
 
@@ -21,6 +23,50 @@ Param ()
 If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -eq $true) {
     # Session is elevated; throw, so no test runs where a mock that failed to load could reach the real Hyper-V
     throw "Run the unit tests in a session that isn't elevated. They mock Hyper-V and never need Administrator rights."
+}
+
+# Set the development modules the script requires, in import order: OZO first, because OZOFiles requires OZO 1.6.0 and would otherwise load an installed, older OZO
+$script:OZODevModule = [Ordered]@{
+    OZO      = [PSCustomObject]@{ Manifest = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath "..\..\..\OZO-PowerShell-Module\OZO\OZO.psd1")); Minimum = [Version]"1.10.0" }
+    OZOFiles = [PSCustomObject]@{ Manifest = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath "..\..\..\OZOFiles-PowerShell-Module\OZOFiles\OZOFiles.psd1")); Minimum = [Version]"1.3.0" }
+}
+# Iterate over the development modules to check each one before anything is imported
+ForEach ($ModuleName in $script:OZODevModule.Keys) {
+    $DevModule = $script:OZODevModule[$ModuleName]
+    # Determine if the manifest is missing
+    If ((Test-Path -LiteralPath $DevModule.Manifest -PathType Leaf) -eq $false) {
+        # Manifest is missing; throw, rather than let the tests load another copy
+        throw ("The tests need the development " + $ModuleName + " module at " + $DevModule.Manifest + "; clone OZO-PowerShell-Module and OZOFiles-PowerShell-Module beside this repo, on their development branches.")
+    }
+    # Determine if the development copy is older than the script requires
+    If ([Version](Import-PowerShellDataFile -LiteralPath $DevModule.Manifest).ModuleVersion -lt $DevModule.Minimum) {
+        # Copy is too old; throw
+        throw ("The development " + $ModuleName + " module at " + $DevModule.Manifest + " is older than " + $DevModule.Minimum + ", which the script requires; pull its development branch.")
+    }
+}
+# Determine if no OZOLogger that OZOFiles accepts is loaded or installed
+If ($null -eq (Get-Module -Name OZOLogger) -and @(Get-Module -ListAvailable -Name OZOLogger | Where-Object { $_.Version -ge [Version]"1.1.0" }).Count -eq 0) {
+    # None; write and load a stand-in with OZOLogger's GUID, so OZOFiles' RequiredModules entry is met; every test mocks New-OZOLogger
+    $StandInFolder = Join-Path -Path $TestDrive -ChildPath "Modules\OZOLogger"
+    $null = New-Item -ItemType Directory -Path $StandInFolder -Force
+    Set-Content -LiteralPath (Join-Path -Path $StandInFolder -ChildPath "OZOLogger.psm1") -Value 'Function New-OZOLogger { throw "OZOLogger stand-in; every test mocks New-OZOLogger." }' -Encoding Ascii
+    Set-Content -LiteralPath (Join-Path -Path $StandInFolder -ChildPath "OZOLogger.psd1") -Value "@{ RootModule = 'OZOLogger.psm1'; ModuleVersion = '1.2.1'; GUID = 'bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3'; FunctionsToExport = @('New-OZOLogger') }" -Encoding Ascii
+    Import-Module -Name (Join-Path -Path $StandInFolder -ChildPath "OZOLogger.psd1") -ErrorAction Stop
+}
+# Iterate over the development modules to import each one, once per session; importing a module with classes again can hide mocks from them on 5.1
+ForEach ($ModuleName in $script:OZODevModule.Keys) {
+    $DevModule = $script:OZODevModule[$ModuleName]
+    $DevModuleBase = Split-Path -Path $DevModule.Manifest -Parent
+    $LoadedModule = @(Get-Module -Name $ModuleName)
+    # Determine if the module isn't loaded yet
+    If ($LoadedModule.Count -eq 0) {
+        # Not loaded; import the development copy
+        Import-Module -Name $DevModule.Manifest -ErrorAction Stop
+    # ElseIf determine if another copy is loaded
+    } ElseIf ($LoadedModule.Count -gt 1 -or [String]::Equals($LoadedModule[0].ModuleBase.TrimEnd("\"), $DevModuleBase.TrimEnd("\"), [System.StringComparison]::OrdinalIgnoreCase) -eq $false) {
+        # Another copy is loaded; throw, because the tests must run against the development copy
+        throw ("Another copy of " + $ModuleName + " is loaded (" + (@($LoadedModule | ForEach-Object { $_.ModuleBase }) -join "; ") + "). Run the tests in a new session.")
+    }
 }
 
 # Set the parameters of the stub functions, for commands that aren't installed; the stubs only need the parameters that the script passes
@@ -176,6 +222,8 @@ Function Add-OZOTestMock {
         Call it in a BeforeEach block. It resets $global:OZOTestState, which the mocks read and change:
         FeatureState (the Hyper-V feature state), FeatureQueried, Switches (switch names), Writable (the Test-OZOPath result), FreeBytes (free space on the VHDX drive), VMs (the fake VMs), Explorers (this session's fake explorer.exe processes, each with ExecutablePath, Sid and ReturnValue; none by default, so the desktop account is unknown and the running account's Downloads folder is used), Profiles (profile folders by SID) and Logger (the fake logger).
 
+        The CIM commands are mocked in the OZO module's scope, because the script now finds the desktop account through Get-OZODesktopUserSid and Get-OZOUserDownloadsPath; assert their calls with Should -Invoke -ModuleName OZO.
+
         New-VM and New-VHD create empty files at the VHDX paths, as the real commands do, so the tests can check which files rollback deletes. They throw instead if the path is outside the Pester TestDrive, so no test can create a file in a real folder. Remove-Item, Test-Path and the other file commands are real and work on the TestDrive.
         .EXAMPLE
         BeforeEach { Add-OZOTestMock }
@@ -202,8 +250,8 @@ Function Add-OZOTestMock {
     # Mock the logger and the writability check
     Mock -CommandName New-OZOLogger -MockWith { $global:OZOTestState.Logger }
     Mock -CommandName Test-OZOPath -MockWith { $global:OZOTestState.Writable }
-    # Mock the CIM commands that find the desktop account, so no test reads the real one; a request that the fake doesn't know throws
-    Mock -CommandName Get-CimInstance -MockWith {
+    # Mock the CIM commands that the OZO module uses to find the desktop account, so no test reads the real one; a request that the fake doesn't know throws
+    Mock -CommandName Get-CimInstance -ModuleName OZO -MockWith {
         # Determine if the request is for this session's File Explorer processes, or for a profile
         If ($ClassName -eq "Win32_Process" -and $Filter -eq ("Name='explorer.exe' AND SessionId=" + [System.Diagnostics.Process]::GetCurrentProcess().SessionId)) {
             # Request is for the processes; return them
@@ -215,7 +263,7 @@ Function Add-OZOTestMock {
             throw ("Fake Get-CimInstance doesn't know " + $ClassName + " with the filter " + $Filter)
         }
     }
-    Mock -CommandName Invoke-CimMethod -RemoveParameterType InputObject -MockWith {
+    Mock -CommandName Invoke-CimMethod -ModuleName OZO -RemoveParameterType InputObject -MockWith {
         # Determine if the method is anything but the read-only GetOwnerSid
         If ($MethodName -ne "GetOwnerSid") { throw ("Fake Invoke-CimMethod refused " + $MethodName) }
         # Determine if -WhatIf is in effect and the call doesn't turn it off; like the real command, return nothing

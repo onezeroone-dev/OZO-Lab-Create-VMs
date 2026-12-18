@@ -2,6 +2,15 @@
 
 Last handoff: 2026-12-13
 
+**2026-12-16, 1.0.1 on `development` (function consolidation, D27):** the
+script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions in place of its own
+copies; nothing else changes for operators. 381/381 on 7 and 5.1, PSSA 0;
+audited by Contesta 2026-12-16, green and sound, and her two test fixes are
+in (Pshelly: the `#Requires` refusal is matched by its own message and the
+module name case-sensitively; the Hyper-V stubs print a marker). The RQ3 module probe in `Requires.Tests.ps1` now counts only marked lines and fails, not skips, when the probe itself fails (Pshelly, 2026-12-16, from Contesta's Prerequisites audit; LOG.md). Release only after OZO 1.10.0 and
+OZOFiles 1.3.0 are published; the unit tests need both repos cloned beside
+this one (KNOWLEDGE.md).
+
 **2026-12-13, full rebuild (`ZA-XPS-8940`):** the human deleted all four lab
 VMs and their VHDX files, then a run with no switch, from this repo's
 `development` script and freshly built customized ISOs, created all four.
