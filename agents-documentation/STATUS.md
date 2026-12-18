@@ -1,5 +1,9 @@
 # Status
 
+**Released: v1.0.1** (2026-12-18, PR #2, merge `3e7c736`, https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.1),
+consolidation Phase 4. Not yet on the PowerShell Gallery when written: the
+human publishes with OZO-Publish-PowerShell 2.0.2, then the consultant verifies.
+
 Last handoff: 2026-12-13
 
 **2026-12-16, 1.0.1 on `development` (function consolidation, D27):** the
