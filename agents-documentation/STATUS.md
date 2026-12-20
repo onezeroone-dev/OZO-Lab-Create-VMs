@@ -1,6 +1,18 @@
 # Status
 
+**Released: v1.0.1** (2026-12-18, PR #2, merge `3e7c736`, https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.1),
+consolidation Phase 4. **On the PowerShell Gallery, signed and verified**
+(2026-12-18): the human published it with OZO-Publish-PowerShell 2.0.2; the
+tool's `-VerifyOnly` says Verified, and the consultant's nupkg check passed
+(id, version, Valid Sectigo signature with timestamp, script equal to the tag).
+
 Last handoff: 2026-12-13
+
+**2026-12-19, 1.0.2 on `development` (not committed yet; the human approved it):**
+the script now exits 1, not 0, when an unexpected error escapes the `Main`
+class (for example `-Confirm` under `-NonInteractive`). New test RQ4 in
+`Requires.Tests.ps1`, proven to fail on 1.0.1. 381 passed, 2 skipped, exit 0
+on 7 and 5.1; PSSA 0. Only failure paths change (LOG.md).
 
 **2026-12-16, 1.0.1 on `development` (function consolidation, D27):** the
 script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions in place of its own
@@ -51,9 +63,12 @@ None.
 
 ## Next steps
 
-1. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
+1. **1.0.2:** the consultant commits; Contesta audits the fix and RQ4; then
+   `merge-release` as v1.0.2, and the human publishes to the Gallery with
+   OZO-Publish-PowerShell (the consultant verifies).
+2. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
-2. **At release:** CHANGELOG dates done (2026-Dec-13) and the JSON lists
+3. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists
    `ozo-lab-create-vms.ps1` 1.0.0; next `merge-release` as 1.0.0, then the
    human publishes. After publishing, check what `Install-Script` pulls in: OZO-Lab D13
    found that it installs a script's unversioned required modules at their

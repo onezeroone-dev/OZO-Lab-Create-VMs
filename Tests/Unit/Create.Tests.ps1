@@ -754,6 +754,14 @@ Describe "Both labs in one run" {
         ($Results | Where-Object { $_.VMName -eq $Target }).Status | Should -Be $Status
         @($Results | Where-Object { $_.VMName -ne $Target }).Status | Should -Be @("Created", "Created", "Created")
     }
+    It "sets exit code 1 and rethrows when an exception escapes the Main constructor (1.0.2)" {
+        $Parameters = New-OZOTestEnvironment -Mode All
+        # New-OZOLogger is the first command the constructor calls, outside any Try in the class
+        Mock -CommandName New-OZOLogger -MockWith { throw [System.InvalidOperationException]::new("injected") }
+        { & $script:ScriptUnderTest @Parameters } | Should -Throw "*injected*"
+        $LASTEXITCODE | Should -Be 1
+        Should -Invoke -CommandName New-VM -Times 0 -Exactly
+    }
     It "exits with 0 when a VM is Skipped and the others are Created" {
         $Parameters = New-OZOTestEnvironment -Mode All
         (Get-OZOTestState).VMs.Add([PSCustomObject]@{ Name = "OZO Linux Lab AlmaLinux" })

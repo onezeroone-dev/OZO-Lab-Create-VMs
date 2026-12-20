@@ -276,7 +276,7 @@ The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeli
 |`Failed`|A step failed part-way. The script removed the VM and deleted the VHDX files it had created in this run, if any; `Messages` says what it removed.|
 |`RollbackFailed`|A step failed and the clean-up didn't finish. The VM, or some of its VHDX files, may be left; `Messages` lists what to remove by hand.|
 
-The script also writes its progress, warnings and errors through OZOLogger. Whichever labs it creates, it exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures).
+The script also writes its progress, warnings and errors through OZOLogger. Whichever labs it creates, it exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures). If an unexpected error stops the run, for example `-Confirm` in a session that can't ask (`-NonInteractive`), it writes the error and exits with `1`.
 
 ## Notes
 - Run the script in an Administrator PowerShell session. It declares `#Requires -RunAsAdministrator`, so it won't start in a session that isn't elevated.
@@ -346,4 +346,4 @@ AlmaLinux is a trademark of the AlmaLinux OS Foundation. Debian is a registered 
 ## Acknowledgements
 Special thanks to my employer, [Sonic Healthcare USA](https://sonichealthcareusa.com), who supports the growth of my PowerShell skillset and enables me to contribute portions of my work product to the PowerShell community.
 
-This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Pshelly (PowerShell code and tests), PaulBlart (security review), Commela (comments and documentation), Contesta (test audits and independent test runs), Lawra (licensing review), Linny (Hyper-V host, networking and Linux VM review) and Dinny (operator-experience and Windows client review). The consultant and the agents are all Claude, run through Claude Code with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
+This project was developed with Claude (Anthropic) through Claude Code. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.

@@ -3,7 +3,7 @@
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
-    .VERSION 1.0.1
+    .VERSION 1.0.2
     .GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
@@ -89,7 +89,7 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZO module (1.10.0 or later), the OZOFiles module (1.3.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZO module (1.10.0 or later), the OZOFiles module (1.3.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, or when an unexpected error stops the run, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
     Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
@@ -914,8 +914,16 @@ If ($MyInvocation.InvocationName -ne ".") {
         # One lab was chosen; create only that lab
         $Labs = @($PSCmdlet.ParameterSetName)
     }
-    # Create the VMs and write one result object per VM to the pipeline
-    [PSCustomObject[]] $Results = ([Main]::new($Labs,$ISOPaths,$HyperVSwitch,$PSBoundParameters.ContainsKey("HyperVSwitch"),$VHDXDir,$PSCmdlet)).Results
+    # Try to create the VMs; an exception that escapes a class constructor ends only this statement, so without the Catch the script would carry on and exit 0
+    Try {
+        [PSCustomObject[]] $Results = ([Main]::new($Labs,$ISOPaths,$HyperVSwitch,$PSBoundParameters.ContainsKey("HyperVSwitch"),$VHDXDir,$PSCmdlet)).Results
+        # Success
+    } Catch {
+        # Failure (for example, ShouldProcess can't prompt for -Confirm in a non-interactive session); set the exit code and stop the script with the error
+        $global:LASTEXITCODE = 1
+        $PSCmdlet.ThrowTerminatingError($_)
+    }
+    # Write one result object per VM to the pipeline
     $Results
     # Determine if any VM failed a check or a step; Created, Skipped and Declined are not failures
     If (@($Results | Where-Object {@("Invalid","Failed","RollbackFailed") -Contains $_.Status}).Count -gt 0) {
