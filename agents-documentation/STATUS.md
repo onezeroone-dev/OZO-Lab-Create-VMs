@@ -6,11 +6,15 @@ consolidation Phase 4. **On the PowerShell Gallery, signed and verified**
 tool's `-VerifyOnly` says Verified, and the consultant's nupkg check passed
 (id, version, Valid Sectigo signature with timestamp, script equal to the tag).
 
-Last handoff: 2026-12-13
+Last handoff: 2026-12-19
 
 **Released: v1.0.2** (2026-12-19, PR #3, merge `35bc783`,
 https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2).
-**Not yet on the Gallery**: the human publishes. The script now exits 1, not
+**On the PowerShell Gallery, signed and verified** (2026-12-19): the human
+published it; the tool's `-VerifyOnly` says Verified (exit 0), and the
+consultant's nupkg check passed (id, version, dependencies equal to
+`#Requires`, Valid Sectigo signature with timestamp, script equal to
+`git archive` of the tag). The script now exits 1, not
 0, when an unexpected error escapes the `Main` class (for example `-Confirm`
 under `-NonInteractive`). New test RQ4 in `Requires.Tests.ps1`, proven to fail
 on 1.0.1, plus an in-process exit-code test. Contesta: green with gaps,
@@ -68,14 +72,11 @@ None.
 
 ## Next steps
 
-1. **1.0.2:** released on GitHub; the human publishes to the Gallery with
-   OZO-Publish-PowerShell, then the consultant verifies (check the Gallery
-   itself, not only the tool's exit code: OZO-Publish-PowerShell may share
-   the exit-0 bug fixed here). Then drop the "doesn't do this yet" note in
-   `~/Git/Orchestrator/claude/knowledge/powershell-new-script.md` step 5.
-   **Gap:** RQ3 on 5.1 skips on `ZA-XPS-8940` (OZO and OZOFiles installed for
+1. **Done 2026-12-19:** 1.0.2 published and verified. **Gap, not
+   blocking:** RQ3 on 5.1 skips on `ZA-XPS-8940` (OZO and OZOFiles installed for
    all users); run it on a clean 5.1 host some time (Contesta's options in
-   LOG.md 2026-12-19).
+   LOG.md 2026-12-19). `.gitattributes` shows `w/mixed` in the working copy
+   (stored LF; seen 2026-12-19, cause unknown): renormalise some time.
 2. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 3. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists
