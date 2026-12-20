@@ -8,11 +8,16 @@ tool's `-VerifyOnly` says Verified, and the consultant's nupkg check passed
 
 Last handoff: 2026-12-13
 
-**2026-12-19, 1.0.2 on `development` (not committed yet; the human approved it):**
-the script now exits 1, not 0, when an unexpected error escapes the `Main`
-class (for example `-Confirm` under `-NonInteractive`). New test RQ4 in
-`Requires.Tests.ps1`, proven to fail on 1.0.1. 381 passed, 2 skipped, exit 0
-on 7 and 5.1; PSSA 0. Only failure paths change (LOG.md).
+**Released: v1.0.2** (2026-12-19, PR #3, merge `35bc783`,
+https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2).
+**Not yet on the Gallery**: the human publishes. The script now exits 1, not
+0, when an unexpected error escapes the `Main` class (for example `-Confirm`
+under `-NonInteractive`). New test RQ4 in `Requires.Tests.ps1`, proven to fail
+on 1.0.1, plus an in-process exit-code test. Contesta: green with gaps,
+release OK; her test fixes are in. 382 passed, 2 skipped, exit 0 on 7 and
+5.1; PSSA 0. Only failure paths change (LOG.md). This script is now the
+canonical model for new OZO PowerShell scripts
+(`~/Git/Orchestrator/claude/knowledge/powershell-new-script.md`).
 
 **2026-12-16, 1.0.1 on `development` (function consolidation, D27):** the
 script uses the OZO 1.10.0 and OZOFiles 1.3.0 functions in place of its own
@@ -63,9 +68,14 @@ None.
 
 ## Next steps
 
-1. **1.0.2:** the consultant commits; Contesta audits the fix and RQ4; then
-   `merge-release` as v1.0.2, and the human publishes to the Gallery with
-   OZO-Publish-PowerShell (the consultant verifies).
+1. **1.0.2:** released on GitHub; the human publishes to the Gallery with
+   OZO-Publish-PowerShell, then the consultant verifies (check the Gallery
+   itself, not only the tool's exit code: OZO-Publish-PowerShell may share
+   the exit-0 bug fixed here). Then drop the "doesn't do this yet" note in
+   `~/Git/Orchestrator/claude/knowledge/powershell-new-script.md` step 5.
+   **Gap:** RQ3 on 5.1 skips on `ZA-XPS-8940` (OZO and OZOFiles installed for
+   all users); run it on a clean 5.1 host some time (Contesta's options in
+   LOG.md 2026-12-19).
 2. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 3. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists

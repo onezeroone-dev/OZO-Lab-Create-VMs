@@ -7,6 +7,8 @@
 - New test RQ4 (`Requires.Tests.ps1`, `-File` child, 5.1 and 7; Get-VM stub option returning no VMs, `-Confirm`): fails on 1.0.1 (exit 0, both editions), passes with the fix.
 - 381 passed, 2 skipped (RQ3 on 5.1: OZO 1.10.0 and OZOFiles 1.3.0 are installed in Program Files), exit 0, on 7.6.11 and 5.1.26100; PSSA 0.
 - Contesta's 1.0.2 audit (green with gaps, release OK); three test fixes the human approved (Pshelly): new in-process test in `Create.Tests.ps1` ("Both labs in one run": `New-OZOLogger` mocked to throw, so an exception escapes the `Main` constructor; asserts the rethrow and `$LASTEXITCODE` 1), proven by removing `$global:LASTEXITCODE = 1` (fails: "Expected 1, but got -1"), script restored, SHA256 unchanged; RQ4 also matches `Exception calling "ShouldProcess"`; `Requires.Tests.ps1` labels now say "1.0.1 and 1.0.2". 382 passed, 2 skipped, exit 0, on both editions; PSSA 0.
+- Released v1.0.2 (consultant, merge-release): PR #3, merge `35bc783`, https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2; `development` rebuilt from `main`. Gallery publish is the human's next step.
+- RQ3 on 5.1 skips on `ZA-XPS-8940`; Contesta's options to run it unskipped: (a) remove OZO from the AD lab client, install Pester 5.5+, clone the three repos, run the 5.1 suite unelevated; (b) Windows Sandbox, same setup; (c) temporarily move the host's all-users OZO and OZOFiles out of Program Files (elevated, the human's call).
 
 ## 2026-12-19 (README credit: Claude only)
 
