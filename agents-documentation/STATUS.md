@@ -77,9 +77,14 @@ None.
    all users); run it on a clean 5.1 host some time (Contesta's options in
    LOG.md 2026-12-19). `.gitattributes` shows `w/mixed` in the working copy
    (stored LF; seen 2026-12-19, cause unknown): renormalise some time.
-2. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
+2. **Small, next release:** `CHANGELOG.md` is oldest first; the house
+   order is newest first (OZOTaskScheduler, OZO-Publish-PowerShell).
+   Reverse its rows. This repo is the model for new scripts, so agents
+   copy it (Commela, reviewing `claude/knowledge/powershell-new-script.md`,
+   2026-12-19). Documentation only.
+3. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
-3. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists
+4. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists
    `ozo-lab-create-vms.ps1` 1.0.0; next `merge-release` as 1.0.0, then the
    human publishes. After publishing, check what `Install-Script` pulls in: OZO-Lab D13
    found that it installs a script's unversioned required modules at their
