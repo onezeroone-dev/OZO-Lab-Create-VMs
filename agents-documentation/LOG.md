@@ -6,6 +6,8 @@
 - Bug: `[Main]::new(...)` at script level had no `Try`/`Catch`, so a .NET or method exception escaping it (for example `ShouldProcess` under `-NonInteractive -Confirm`) or a strict-mode error ended only that statement, and the script exited 0. Fix: `Try`/`Catch`; the `Catch` sets `$global:LASTEXITCODE = 1` and calls `$PSCmdlet.ThrowTerminatingError($_)`. Version 1.0.2; CHANGELOG, README "Outputs" and the help's exit codes updated.
 - New test RQ4 (`Requires.Tests.ps1`, `-File` child, 5.1 and 7; Get-VM stub option returning no VMs, `-Confirm`): fails on 1.0.1 (exit 0, both editions), passes with the fix.
 - 381 passed, 2 skipped (RQ3 on 5.1: OZO 1.10.0 and OZOFiles 1.3.0 are installed in Program Files), exit 0, on 7.6.11 and 5.1.26100; PSSA 0.
+- Contesta's 1.0.2 audit (green with gaps, release OK); three test fixes the human approved (Pshelly): new in-process test in `Create.Tests.ps1` ("Both labs in one run": `New-OZOLogger` mocked to throw, so an exception escapes the `Main` constructor; asserts the rethrow and `$LASTEXITCODE` 1), proven by removing `$global:LASTEXITCODE = 1` (fails: "Expected 1, but got -1"), script restored, SHA256 unchanged; RQ4 also matches `Exception calling "ShouldProcess"`; `Requires.Tests.ps1` labels now say "1.0.1 and 1.0.2". 382 passed, 2 skipped, exit 0, on both editions; PSSA 0.
+
 ## 2026-12-19 (README credit: Claude only)
 
 Agents: the consultant, Commela (README edit), Lawra (wording review).

@@ -1,4 +1,4 @@
-# Tests of the script's #Requires module prerequisites and exit codes, in a -File child of each edition, with the development OZO and OZOFiles modules and a fake OZOLogger (1.0.1)
+# Tests of the script's #Requires module prerequisites and exit codes, in a -File child of each edition, with the development OZO and OZOFiles modules and a fake OZOLogger (1.0.1 and 1.0.2)
 BeforeAll {
     # Load the test doubles, which import the development OZO and OZOFiles modules and refuse an elevated session
     . (Join-Path -Path $PSScriptRoot -ChildPath "..\Support\OZOTestDoubles.ps1")
@@ -104,7 +104,7 @@ AfterAll {
     Remove-OZOTestState
 }
 
-Describe "Module prerequisites and exit codes under #Requires, in a -File child (1.0.1)" -ForEach @(
+Describe "Module prerequisites and exit codes under #Requires, in a -File child (1.0.1 and 1.0.2)" -ForEach @(
     @{ HostName = "Windows PowerShell 5.1"; Key = "51" }
     @{ HostName = "PowerShell 7"; Key = "7" }
 ) {
@@ -168,6 +168,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Run.Out | Should -Not -Match "Skipped\. VM already exists"
         # The run stopped at the prompt: nothing was created, no Hyper-V command beyond the stubs ran, and the class never finished
         $Run.Out | Should -Match "NonInteractive"
+        $Run.Out | Should -Match 'Exception calling "ShouldProcess"'
         $Run.Out | Should -Not -Match "STUB: unexpected"
         $Run.Out | Should -Not -Match "(?m)^LOG Information: Process complete\.\s*$"
         $Run.Code | Should -Be 1
