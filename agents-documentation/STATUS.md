@@ -80,8 +80,15 @@ None.
 2. **Done on `development`, 2026-12-19, not yet merged:** `CHANGELOG.md`
    is now newest first, the house order (OZOTaskScheduler,
    OZO-Publish-PowerShell): versions in reverse order, rows within a version
-   unchanged. Documentation only; it ships with the next `merge-release`
-   (no version bump needed for this alone; the human decides).
+   unchanged. Documentation only; it ships with the next `merge-release`.
+   **Also on `development`, 2026-12-19:** the copyright line reads
+   `Copyright (C) 2026 Andy Lievertz` (was 2025-2026, carried over from
+   the script this one was based on; the human: "fine to update it to
+   2026"), in the script's `.COPYRIGHT` and `.NOTES`, the README and
+   the two Script.Tests.ps1 checks. 382 passed, 2 skipped on 7 and 5.1,
+   exit 0, PSSA 0. The script file changed, so the next release needs a
+   version bump (1.0.3) and a change-log row, e.g. "Changed: the copyright
+   line reads 2026, the year the script was first written."
 3. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 4. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists

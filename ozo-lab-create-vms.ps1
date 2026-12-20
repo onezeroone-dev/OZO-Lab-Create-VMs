@@ -7,7 +7,7 @@
     .GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
-    .COPYRIGHT Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
+    .COPYRIGHT Copyright (C) 2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
     .TAGS Hyper-V Lab ActiveDirectory Linux AlmaLinux Debian
     .LICENSEURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/LICENSE
     .PROJECTURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs
@@ -91,7 +91,7 @@
     .NOTES
     Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZO module (1.10.0 or later), the OZOFiles module (1.3.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, or when an unexpected error stops the run, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
-    Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
+    Copyright (C) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 #>
 
 # Parameters

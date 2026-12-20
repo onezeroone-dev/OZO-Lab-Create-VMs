@@ -119,7 +119,7 @@ Describe "PSScriptInfo" {
     It "has the author, company and copyright lines" {
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.COMPANYNAME One Zero One'
-        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2025-2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).') + '\r?$')
+        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).') + '\r?$')
     }
     It "leaves .EXTERNALMODULEDEPENDENCIES empty, because the modules are in the PowerShell Gallery and #Requires carries them" {
         # Publish-Script leaves the modules named in .EXTERNALMODULEDEPENDENCIES out of the published dependencies, so Install-Script wouldn't install them
@@ -201,7 +201,7 @@ Describe "Parameters and help" {
     }
     It "has the copyright and GPL-2.0-only notice in .NOTES, and nothing after it" {
         $Notes = ($script:Help.alertSet | Out-String) -replace '\s+', ' '
-        $Notes | Should -Match ([Regex]::Escape("Copyright (C) 2025-2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only."))
+        $Notes | Should -Match ([Regex]::Escape("Copyright (C) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only."))
         $Notes | Should -Match ([Regex]::Escape("WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details."))
         # A comment directly after the help block leaks into .NOTES; a blank line must separate them
         $Notes.Trim() | Should -Match "for details\.$"

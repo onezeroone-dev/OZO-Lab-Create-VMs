@@ -336,7 +336,7 @@ The tests create one VM named `OZO Lab Test <random>`, with its VHDX files in a 
 See [the OZO Lab Create VMs change log](CHANGELOG.md).
 
 ## License
-Copyright (C) 2025-2026 Andy Lievertz.
+Copyright (C) 2026 Andy Lievertz.
 
 This script is free software, released under the [GNU General Public License, version 2 only (GPL-2.0-only)](LICENSE). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
 
