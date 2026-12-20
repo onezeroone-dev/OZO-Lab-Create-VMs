@@ -75,8 +75,9 @@ None.
 1. **Done 2026-12-19:** 1.0.2 published and verified. **Gap, not
    blocking:** RQ3 on 5.1 skips on `ZA-XPS-8940` (OZO and OZOFiles installed for
    all users); run it on a clean 5.1 host some time (Contesta's options in
-   LOG.md 2026-12-19). `.gitattributes` shows `w/mixed` in the working copy
-   (stored LF; seen 2026-12-19, cause unknown): renormalise some time.
+   LOG.md 2026-12-19). Line endings fixed 2026-12-19: `.gitattributes`
+   (`w/mixed`) and this file (`w/lf`) re-checked out; every file is now
+   `i/lf w/crlf`. The index was already right, so nothing to commit.
 2. **Done on `development`, 2026-12-19, not yet merged:** `CHANGELOG.md`
    is now newest first, the house order (OZOTaskScheduler,
    OZO-Publish-PowerShell): versions in reverse order, rows within a version
