@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-12-19 (Orchestrator housekeeping: change log order, copyright year, line endings)
+
+- Agents: consultant, Lawra (read-only check of the model script's copyright and licence lines, for Orchestrator's `powershell-new-script.md`).
+- `CHANGELOG.md` is newest first (versions reversed, rows within a version unchanged), the house order; documentation only.
+- Copyright line `2025-2026` changed to `2026` (the human: 2025 was carried over from the script this one was based on) in the script's `.COPYRIGHT` and `.NOTES`, the README and the two Script.Tests.ps1 checks. Comments only. 382 passed, 2 skipped on 7 and 5.1, exit 0, PSSA 0. The human: no release for this alone; it ships as 1.0.3 with the next functional change.
+- Line endings: `.gitattributes` (`w/mixed`) and `agents-documentation/STATUS.md` (`w/lf`) re-checked out from a clean tree; all files now `i/lf w/crlf`. A `sed -i` in Git Bash had also turned three edited files to LF this session; converted back before committing.
+
 ## 2026-12-19 (Pshelly: 1.0.2, exit 1 instead of 0 when an error escapes the Main class)
 
 - Agents: consultant, Pshelly, Contesta (the human approved the fix and version). Contesta's mutants: M1 old line killed; M2 no LASTEXITCODE survived (then killed by Pshelly's in-process test); M3 Write-Error killed; M4 empty Catch killed; M5 Write-Error + exit 0 killed; M6 throw $_ survived, equivalent. Not committed; the consultant commits.
