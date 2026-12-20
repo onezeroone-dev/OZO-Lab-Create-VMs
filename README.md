@@ -276,7 +276,7 @@ The script writes one `OZOLabVMResult` object (a `PSCustomObject`) to the pipeli
 |`Failed`|A step failed part-way. The script removed the VM and deleted the VHDX files it had created in this run, if any; `Messages` says what it removed.|
 |`RollbackFailed`|A step failed and the clean-up didn't finish. The VM, or some of its VHDX files, may be left; `Messages` lists what to remove by hand.|
 
-The script also writes its progress, warnings and errors through OZOLogger. Whichever labs it creates, it exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures).
+The script also writes its progress, warnings and errors through OZOLogger. Whichever labs it creates, it exits with `1` if any VM is `Invalid`, `Failed` or `RollbackFailed`, and with `0` otherwise (`Created`, `Skipped` and `Declined` aren't failures). If an unexpected error stops the run, for example `-Confirm` in a session that can't ask (`-NonInteractive`), it writes the error and exits with `1`.
 
 ## Notes
 - Run the script in an Administrator PowerShell session. It declares `#Requires -RunAsAdministrator`, so it won't start in a session that isn't elevated.

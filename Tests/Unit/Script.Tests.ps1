@@ -108,8 +108,8 @@ Describe "Script file" {
 }
 
 Describe "PSScriptInfo" {
-    It "has version 1.0.1 and its own GUID, not the old scripts' GUIDs" {
-        $script:Text | Should -Match '(?m)\.VERSION 1\.0\.1\r?$'
+    It "has version 1.0.2 and its own GUID, not the old scripts' GUIDs" {
+        $script:Text | Should -Match '(?m)\.VERSION 1\.0\.2\r?$'
         $script:Text | Should -Match '\.GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2'
         $script:Text | Should -Not -Match '15911562-b8c2-4cdc-bd8c-cdbe3265f746|e2071482-27a4-415c-b3db-43d5351d24bb'
     }

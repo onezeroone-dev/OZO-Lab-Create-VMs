@@ -37,7 +37,7 @@ BeforeAll {
     ForEach ($Name in $HyperVNames) { $Stub.Add('Function global:' + $Name + ' { [CmdletBinding()] Param ([Parameter(ValueFromRemainingArguments = $true)] $Rest) throw "STUB: unexpected ' + $Name + '" }') }
     $Stub.Add('Function global:Get-WindowsOptionalFeature { [CmdletBinding()] Param ([Switch]$Online, [String]$FeatureName) [PSCustomObject]@{ FeatureName = $FeatureName; State = $env:OZO_CVM_FEATURE } }')
     $Stub.Add('Function global:Get-VMSwitch { [CmdletBinding()] Param () [Console]::WriteLine("STUB CALLED Get-VMSwitch"); [PSCustomObject]@{ Name = "OZO Child Switch" } }')
-    $Stub.Add('Function global:Get-VM { [CmdletBinding()] Param () [Console]::WriteLine("STUB CALLED Get-VM"); ForEach ($N in @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client", "OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian")) { [PSCustomObject]@{ Name = $N; Id = [Guid]::NewGuid() } } }')
+    $Stub.Add('Function global:Get-VM { [CmdletBinding()] Param () [Console]::WriteLine("STUB CALLED Get-VM"); If ($env:OZO_CVM_VMS -eq "None") { return }; ForEach ($N in @("OZO AD Lab Windows AD Domain Controller", "OZO AD Lab Windows Client", "OZO Linux Lab AlmaLinux", "OZO Linux Lab Debian")) { [PSCustomObject]@{ Name = $N; Id = [Guid]::NewGuid() } } }')
     $Stub.Add('ForEach ($StubModule in @(Get-Module -Name OZO, OZOFiles, OZOLogger)) { [Console]::WriteLine("STUB MODULE " + $StubModule.Name + " " + $StubModule.Version + " " + $StubModule.ModuleBase) }')
     $Stub.Add('# --- END TEST STUBS ---')
     $Copy = [System.Collections.Generic.List[String]]::new()
@@ -63,10 +63,10 @@ BeforeAll {
     $script:PowerShell51 = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\powershell.exe"
     $script:PowerShell7 = @(Get-Command -Name pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Source })
 
-    # Run a PowerShell child with the given module folders and Hyper-V feature state; return its output lines and exit code
+    # Run a PowerShell child with the given module folders, Hyper-V feature state, existing VMs ("All" four, or "None") and extra arguments; return its output lines and exit code
     Function Invoke-Child {
-        Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Feature = "Enabled", [String[]]$Command = @())
-        $Variables = @{ PSModulePath = (($ModuleFolders + @($script:SystemModules)) -join ";"); OZO_CVM_FEATURE = $Feature }
+        Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Feature = "Enabled", [String[]]$Command = @(), [String]$VMs = "All", [String[]]$Extra = @())
+        $Variables = @{ PSModulePath = (($ModuleFolders + @($script:SystemModules)) -join ";"); OZO_CVM_FEATURE = $Feature; OZO_CVM_VMS = $VMs }
         $Saved = @{}
         ForEach ($Key in $Variables.Keys) { $Saved[$Key] = [Environment]::GetEnvironmentVariable($Key, "Process") }
         $global:LASTEXITCODE = -999
@@ -77,7 +77,7 @@ BeforeAll {
             If ($Command.Count -gt 0) {
                 $Lines = @(& $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $Command 2>&1 | ForEach-Object { [String]$_ })
             } Else {
-                $Lines = @(& $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script:Child @script:Arguments 2>&1 | ForEach-Object { [String]$_ })
+                $Lines = @(& $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script:Child @script:Arguments @Extra 2>&1 | ForEach-Object { [String]$_ })
             }
             $Code = $LASTEXITCODE
         } Finally {
@@ -157,6 +157,19 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         } Else {
             $Run.Out | Should -CMatch ("The module '" + [Regex]::Escape($Name) + "' cannot be found with ModuleVersion '" + [Regex]::Escape($Minimum) + "'")
         }
+        $Run.Code | Should -Be 1
+    }
+    It "RQ4 <HostName>: exits 1, not 0, when an error stops the run inside the Main class, such as -Confirm in a non-interactive session (1.0.2)" {
+        # No VM exists, so every VM validates and reaches ShouldProcess, which can't prompt under -NonInteractive and throws; 1.0.1 exited 0 here
+        $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $script:GoodFolders -VMs "None" -Extra @("-Confirm")
+        $Run.Out | Should -Match "(?m)^STUB MODULE OZO 1\.10\.0 "
+        # The Get-VM stub ran and returned no VMs, so no VM was skipped
+        $Run.Out | Should -Match "(?m)^STUB CALLED Get-VM\s*$"
+        $Run.Out | Should -Not -Match "Skipped\. VM already exists"
+        # The run stopped at the prompt: nothing was created, no Hyper-V command beyond the stubs ran, and the class never finished
+        $Run.Out | Should -Match "NonInteractive"
+        $Run.Out | Should -Not -Match "STUB: unexpected"
+        $Run.Out | Should -Not -Match "(?m)^LOG Information: Process complete\.\s*$"
         $Run.Code | Should -Be 1
     }
 }
