@@ -77,11 +77,11 @@ None.
    all users); run it on a clean 5.1 host some time (Contesta's options in
    LOG.md 2026-12-19). `.gitattributes` shows `w/mixed` in the working copy
    (stored LF; seen 2026-12-19, cause unknown): renormalise some time.
-2. **Small, next release:** `CHANGELOG.md` is oldest first; the house
-   order is newest first (OZOTaskScheduler, OZO-Publish-PowerShell).
-   Reverse its rows. This repo is the model for new scripts, so agents
-   copy it (Commela, reviewing `claude/knowledge/powershell-new-script.md`,
-   2026-12-19). Documentation only.
+2. **Done on `development`, 2026-12-19, not yet merged:** `CHANGELOG.md`
+   is now newest first, the house order (OZOTaskScheduler,
+   OZO-Publish-PowerShell): versions in reverse order, rows within a version
+   unchanged. Documentation only; it ships with the next `merge-release`
+   (no version bump needed for this alone; the human decides).
 3. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
 4. **At release (1.0.0, historical):** CHANGELOG dates done (2026-Dec-13) and the JSON lists
