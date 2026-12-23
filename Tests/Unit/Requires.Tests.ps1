@@ -7,6 +7,11 @@ BeforeAll {
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:ScriptPath, [ref]$null, [ref]$null)
     $script:DevOZOBase = Split-Path -Path $script:OZODevModule["OZO"].Manifest -Parent
     $script:DevOZOFilesBase = Split-Path -Path $script:OZODevModule["OZOFiles"].Manifest -Parent
+    # Read each development module's version from its manifest, so the tests follow its releases, and the minimum the script's #Requires asks for, which that version must meet
+    $script:DevModuleVersion = @{}
+    $script:RequiredModuleMinimum = @{}
+    ForEach ($ModuleName in @("OZO", "OZOFiles")) { $script:DevModuleVersion[$ModuleName] = [Version](Import-PowerShellDataFile -LiteralPath $script:OZODevModule[$ModuleName].Manifest).ModuleVersion }
+    ForEach ($Module in $script:Ast.ScriptRequirements.RequiredModules) { $script:RequiredModuleMinimum[$Module.Name] = $Module.Version }
     $script:Root = Join-Path -Path $TestDrive -ChildPath "Child"
     $null = New-Item -ItemType Directory -Path $script:Root -Force
 
@@ -116,9 +121,14 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         If ([String]::IsNullOrEmpty($script:Exe) -eq $true) { Set-ItResult -Skipped -Because "PowerShell 7 isn't installed" }
     }
     It "RQ1 <HostName>: loads the development OZO and OZOFiles through #Requires, never another copy, and exits 0 when every VM is skipped" {
+        # The development copies meet the minimums the script's #Requires asks for
+        ForEach ($ModuleName in @("OZO", "OZOFiles")) {
+            $script:RequiredModuleMinimum[$ModuleName] | Should -Not -BeNullOrEmpty -Because ("the script's #Requires names " + $ModuleName + " with a minimum version")
+            $script:DevModuleVersion[$ModuleName] | Should -BeGreaterOrEqual $script:RequiredModuleMinimum[$ModuleName]
+        }
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $script:GoodFolders
-        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO 1\.10\.0 " + [Regex]::Escape($script:DevOZOBase) + "\s*$")
-        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles 1\.3\.0 " + [Regex]::Escape($script:DevOZOFilesBase) + "\s*$")
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO " + [Regex]::Escape([String]$script:DevModuleVersion["OZO"]) + " " + [Regex]::Escape($script:DevOZOBase) + "\s*$")
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZOFiles " + [Regex]::Escape([String]$script:DevModuleVersion["OZOFiles"]) + " " + [Regex]::Escape($script:DevOZOFilesBase) + "\s*$")
         $Run.Out | Should -Match "(?m)^LOG Information: OZO Linux Lab Debian: Skipped\. VM already exists; skipping\.\s*$"
         $Run.Out | Should -Match "(?m)^LOG Information: Process complete\.\s*$"
         # The stubs ran, not real Hyper-V commands standing in for them
@@ -129,7 +139,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
     }
     It "RQ2 <HostName>: still exits 1 when a VM is Invalid, with OZO and OZOFiles loaded by #Requires" {
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $script:GoodFolders -Feature "Disabled"
-        $Run.Out | Should -Match "(?m)^STUB MODULE OZO 1\.10\.0 "
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO " + [Regex]::Escape([String]$script:DevModuleVersion["OZO"]) + " ")
         $Run.Out | Should -Match "(?m)^LOG Error: The Hyper-V feature is not enabled\."
         $Run.Out | Should -Match "(?m)^LOG Error: OZO AD Lab Windows Client: Invalid\. "
         # The switch stub ran, not the real Get-VMSwitch
@@ -162,7 +172,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
     It "RQ4 <HostName>: exits 1, not 0, when an error stops the run inside the Main class, such as -Confirm in a non-interactive session (1.0.2)" {
         # No VM exists, so every VM validates and reaches ShouldProcess, which can't prompt under -NonInteractive and throws; 1.0.1 exited 0 here
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $script:GoodFolders -VMs "None" -Extra @("-Confirm")
-        $Run.Out | Should -Match "(?m)^STUB MODULE OZO 1\.10\.0 "
+        $Run.Out | Should -Match ("(?m)^STUB MODULE OZO " + [Regex]::Escape([String]$script:DevModuleVersion["OZO"]) + " ")
         # The Get-VM stub ran and returned no VMs, so no VM was skipped
         $Run.Out | Should -Match "(?m)^STUB CALLED Get-VM\s*$"
         $Run.Out | Should -Not -Match "Skipped\. VM already exists"
