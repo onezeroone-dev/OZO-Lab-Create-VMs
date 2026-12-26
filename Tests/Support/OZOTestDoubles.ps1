@@ -6,7 +6,7 @@
 
     The script declares #Requires -RunAsAdministrator and #Requires -Modules, so it can't run in a session that isn't elevated or that lacks OZO, OZOFiles and OZOLogger. New-OZOScriptUnderTest writes a copy without the #Requires lines under the Pester TestDrive; the script itself is not changed, and the tests check that its #Requires lines are still there.
 
-    The script requires OZO 1.10.0 and OZOFiles 1.3.0, so this file imports the development copies of both, cloned beside this repo on their development branches (never a copy from the PowerShell Gallery), and throws if they are missing, older, or another copy is already loaded. The OZO functions that find the desktop account run for real against fake CIM results (mocked with -ModuleName OZO); the OZOFiles link and download-mark checks run for real on the Pester TestDrive. OZOFiles requires OZOLogger 1.1.0; if no such OZOLogger is installed, a stand-in that satisfies that requirement is loaded (every test mocks New-OZOLogger).
+    The script requires OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, exactly, so this file imports those versions from the release tags (v1.11.0, v1.2.1, v1.4.0) of the module repositories cloned beside this repo, read with git archive into the Pester TestDrive (never the repositories' working trees, an installed copy or a copy from the PowerShell Gallery), and throws if Git, a repository or a tag is missing, or another copy is already loaded. The OZO functions that find the desktop account run for real against fake CIM results (mocked with -ModuleName OZO); the OZOFiles link and download-mark checks run for real on the Pester TestDrive. Every test mocks New-OZOLogger, so the real OZOLogger never writes an event.
 
     If Dism or Hyper-V commands aren't installed, stub functions are defined so that Pester can mock them. Every test mocks them, so the real commands never run. Remove-OZOTestState removes the stubs in AfterAll.
 
@@ -16,7 +16,7 @@
 #>
 
 # Parameters
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'The mocks run inside the script under test, where $script: is that script''s scope; one global holds the fake environment and is removed in AfterAll.')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidGlobalVars', '', Justification = 'The mocks run inside the script under test, where $script: is that script''s scope; one global holds the fake environment and is removed in AfterAll; another records, for the session, where the pinned modules were loaded from.')]
 Param ()
 
 # Determine if the session is elevated
@@ -25,49 +25,106 @@ If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Se
     throw "Run the unit tests in a session that isn't elevated. They mock Hyper-V and never need Administrator rights."
 }
 
-# Set the development modules the script requires, in import order: OZO first, because OZOFiles requires OZO 1.6.0 and would otherwise load an installed, older OZO
-$script:OZODevModule = [Ordered]@{
-    OZO      = [PSCustomObject]@{ Manifest = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath "..\..\..\OZO-PowerShell-Module\OZO\OZO.psd1")); Minimum = [Version]"1.10.0" }
-    OZOFiles = [PSCustomObject]@{ Manifest = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath "..\..\..\OZOFiles-PowerShell-Module\OZOFiles\OZOFiles.psd1")); Minimum = [Version]"1.3.0" }
+# Set the modules the script requires, in the order of its #Requires line (OZOLogger before OZOFiles, which requires it), each with the exact version the script pins, the Git tag of that release and the module's repository, cloned beside this repo; Script.Tests.ps1 checks that the versions equal the script's own
+$script:OZOPinnedModule = [Ordered]@{
+    OZO       = [PSCustomObject]@{ Version = "1.11.0"; Tag = "v1.11.0"; Repository = "OZO-PowerShell-Module" }
+    OZOLogger = [PSCustomObject]@{ Version = "1.2.1"; Tag = "v1.2.1"; Repository = "OZOLogger-PowerShell-Module" }
+    OZOFiles  = [PSCustomObject]@{ Version = "1.4.0"; Tag = "v1.4.0"; Repository = "OZOFiles-PowerShell-Module" }
 }
-# Iterate over the development modules to check each one before anything is imported
-ForEach ($ModuleName in $script:OZODevModule.Keys) {
-    $DevModule = $script:OZODevModule[$ModuleName]
-    # Determine if the manifest is missing
-    If ((Test-Path -LiteralPath $DevModule.Manifest -PathType Leaf) -eq $false) {
-        # Manifest is missing; throw, rather than let the tests load another copy
-        throw ("The tests need the development " + $ModuleName + " module at " + $DevModule.Manifest + "; clone OZO-PowerShell-Module and OZOFiles-PowerShell-Module beside this repo, on their development branches.")
+
+# Export-OZOTestTaggedModule function
+Function Export-OZOTestTaggedModule {
+    <#
+        .SYNOPSIS
+        Writes one pinned module, as it is at its release tag, to <Destination>\<Name>\<Version> and returns that folder.
+        .DESCRIPTION
+        Reads the module's folder from the Git tag with "git archive", so the tests use the released version the script pins, whatever the module repository's working tree or branch holds. It only reads the repository: nothing is checked out or changed there. It throws, so the tests fail and never skip, when Git isn't installed, the repository or the tag is missing, or the tag's manifest has another version.
+        .PARAMETER Name
+        Specifies the module: OZO, OZOLogger or OZOFiles.
+        .PARAMETER Destination
+        Specifies a folder under the Pester TestDrive. It is a module folder for PSModulePath once the module is written.
+        .EXAMPLE
+        $Base = Export-OZOTestTaggedModule -Name OZO -Destination (Join-Path -Path $TestDrive -ChildPath "Modules")
+        Writes OZO 1.11.0 to Modules\OZO\1.11.0 under the TestDrive and returns that path.
+    #>
+
+    # Parameters
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Test helper; it writes files under the Pester TestDrive only.')]
+    [CmdletBinding()]
+    [OutputType([String])]
+    Param (
+        [Parameter(Mandatory = $true)][ValidateSet("OZO", "OZOLogger", "OZOFiles")][String]$Name,
+        [Parameter(Mandatory = $true)][String]$Destination
+    )
+    $Pin = $script:OZOPinnedModule[$Name]
+    $Repository = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath ("..\..\..\" + $Pin.Repository)))
+    $Hint = (" The tests take " + $Name + " " + $Pin.Version + " from the tag " + $Pin.Tag + " of " + $Pin.Repository + ", cloned beside this repo; they need Git, and that tag (git fetch --tags).")
+    # Determine if Git is missing
+    If ($null -eq (Get-Command -Name git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        # Git is missing; throw
+        throw ("Git isn't installed or isn't on the PATH." + $Hint)
     }
-    # Determine if the development copy is older than the script requires
-    If ([Version](Import-PowerShellDataFile -LiteralPath $DevModule.Manifest).ModuleVersion -lt $DevModule.Minimum) {
-        # Copy is too old; throw
-        throw ("The development " + $ModuleName + " module at " + $DevModule.Manifest + " is older than " + $DevModule.Minimum + ", which the script requires; pull its development branch.")
+    # Determine if the repository is missing
+    If ((Test-Path -LiteralPath (Join-Path -Path $Repository -ChildPath ".git")) -eq $false) {
+        # Repository is missing; throw
+        throw ("There is no Git repository at " + $Repository + "." + $Hint)
     }
+    $ModuleRoot = Join-Path -Path $Destination -ChildPath $Name
+    $ModuleBase = Join-Path -Path $ModuleRoot -ChildPath $Pin.Version
+    $Archive = Join-Path -Path $Destination -ChildPath ($Name + "-" + $Pin.Version + ".zip")
+    $null = New-Item -ItemType Directory -Path $ModuleRoot -Force
+    # Git writes progress and errors to standard error, which stops a 5.1 session whose preference is Stop; keep the preference at Continue and read the exit codes
+    $ErrorActionPreference = "Continue"
+    $TagOutput = @(& git -C $Repository rev-parse --verify --quiet ("refs/tags/" + $Pin.Tag + "^{commit}") 2>&1 | ForEach-Object { [String]$_ })
+    # Determine if the tag is missing
+    If ($LASTEXITCODE -ne 0) {
+        # Tag is missing; throw, because a test that can't get the pinned version must fail, not skip
+        throw ("The tag " + $Pin.Tag + " isn't in " + $Repository + " (git exited with " + $LASTEXITCODE + "): " + ($TagOutput -join " ") + $Hint)
+    }
+    # Archive the module's folder at the tag, under a folder named for the version; the tree is read as stored, with LF line endings
+    $ArchiveOutput = @(& git -C $Repository archive --format=zip ("--output=" + $Archive) ("--prefix=" + $Pin.Version + "/") ($Pin.Tag + ":" + $Name) 2>&1 | ForEach-Object { [String]$_ })
+    # Determine if the archive failed
+    If ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $Archive -PathType Leaf) -eq $false) {
+        # Archive failed; throw
+        throw ("git archive of " + $Pin.Tag + ":" + $Name + " in " + $Repository + " failed (exit code " + $LASTEXITCODE + "): " + ($ArchiveOutput -join " ") + $Hint)
+    }
+    # Extract the archive and remove it
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $ModuleRoot)
+    Remove-Item -LiteralPath $Archive -Force
+    $Manifest = Join-Path -Path $ModuleBase -ChildPath ($Name + ".psd1")
+    # Determine if the manifest is missing or has another version
+    If ((Test-Path -LiteralPath $Manifest -PathType Leaf) -eq $false -or [String](Import-PowerShellDataFile -LiteralPath $Manifest).ModuleVersion -ne $Pin.Version) {
+        # Manifest is missing or has another version; throw
+        throw ("The tag " + $Pin.Tag + " of " + $Pin.Repository + " doesn't hold " + $Name + " " + $Pin.Version + " (looked for " + $Manifest + ").")
+    }
+    # Return the module's folder
+    return $ModuleBase
 }
-# Determine if no OZOLogger that OZOFiles accepts is loaded or installed
-If ($null -eq (Get-Module -Name OZOLogger) -and @(Get-Module -ListAvailable -Name OZOLogger | Where-Object { $_.Version -ge [Version]"1.1.0" }).Count -eq 0) {
-    # None; write and load a stand-in with OZOLogger's GUID, so OZOFiles' RequiredModules entry is met; every test mocks New-OZOLogger
-    $StandInFolder = Join-Path -Path $TestDrive -ChildPath "Modules\OZOLogger"
-    $null = New-Item -ItemType Directory -Path $StandInFolder -Force
-    Set-Content -LiteralPath (Join-Path -Path $StandInFolder -ChildPath "OZOLogger.psm1") -Value 'Function New-OZOLogger { throw "OZOLogger stand-in; every test mocks New-OZOLogger." }' -Encoding Ascii
-    Set-Content -LiteralPath (Join-Path -Path $StandInFolder -ChildPath "OZOLogger.psd1") -Value "@{ RootModule = 'OZOLogger.psm1'; ModuleVersion = '1.2.1'; GUID = 'bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3'; FunctionsToExport = @('New-OZOLogger') }" -Encoding Ascii
-    Import-Module -Name (Join-Path -Path $StandInFolder -ChildPath "OZOLogger.psd1") -ErrorAction Stop
+
+# Determine if this session has no record yet of the tagged copies it loaded; the record outlives each test file, because a module stays loaded after the TestDrive it was read from is removed
+If ($null -eq (Get-Variable -Name OZOTestTaggedModuleBase -Scope Global -ErrorAction SilentlyContinue)) {
+    # No record; create it
+    $global:OZOTestTaggedModuleBase = @{}
 }
-# Iterate over the development modules to import each one, once per session; importing a module with classes again can hide mocks from them on 5.1
-ForEach ($ModuleName in $script:OZODevModule.Keys) {
-    $DevModule = $script:OZODevModule[$ModuleName]
-    $DevModuleBase = Split-Path -Path $DevModule.Manifest -Parent
+# Iterate over the pinned modules to import each one from its tag, once per session and in the #Requires order, so OZOFiles' own OZOLogger requirement is met by the pinned OZOLogger; importing a module with classes again can hide mocks from them on 5.1
+ForEach ($ModuleName in $script:OZOPinnedModule.Keys) {
     $LoadedModule = @(Get-Module -Name $ModuleName)
     # Determine if the module isn't loaded yet
     If ($LoadedModule.Count -eq 0) {
-        # Not loaded; import the development copy
-        Import-Module -Name $DevModule.Manifest -ErrorAction Stop
-    # ElseIf determine if another copy is loaded
-    } ElseIf ($LoadedModule.Count -gt 1 -or [String]::Equals($LoadedModule[0].ModuleBase.TrimEnd("\"), $DevModuleBase.TrimEnd("\"), [System.StringComparison]::OrdinalIgnoreCase) -eq $false) {
-        # Another copy is loaded; throw, because the tests must run against the development copy
-        throw ("Another copy of " + $ModuleName + " is loaded (" + (@($LoadedModule | ForEach-Object { $_.ModuleBase }) -join "; ") + "). Run the tests in a new session.")
+        # Not loaded; write the tagged copy to this test file's TestDrive, import it and record where it came from
+        $TaggedBase = Export-OZOTestTaggedModule -Name $ModuleName -Destination (Join-Path -Path $TestDrive -ChildPath "OZO.Test.TaggedModules")
+        Import-Module -Name (Join-Path -Path $TaggedBase -ChildPath ($ModuleName + ".psd1")) -ErrorAction Stop
+        $global:OZOTestTaggedModuleBase[$ModuleName] = $TaggedBase
+    # ElseIf determine if what is loaded isn't the one tagged copy this session imported
+    } ElseIf ($LoadedModule.Count -gt 1 -or $global:OZOTestTaggedModuleBase.ContainsKey($ModuleName) -eq $false -or [String]::Equals($LoadedModule[0].ModuleBase.TrimEnd("\"), $global:OZOTestTaggedModuleBase[$ModuleName].TrimEnd("\"), [System.StringComparison]::OrdinalIgnoreCase) -eq $false -or [String]$LoadedModule[0].Version -ne $script:OZOPinnedModule[$ModuleName].Version) {
+        # Another copy is loaded; throw, because the tests must run against the pinned versions
+        throw ("Another copy of " + $ModuleName + " is loaded (" + (@($LoadedModule | ForEach-Object { [String]$_.Version + " in " + $_.ModuleBase }) -join "; ") + "). Run the tests in a new session.")
     }
 }
+
+# Set where each pinned module was loaded from in this session, for the tests to read without the global
+$script:OZOTaggedModuleBase = $global:OZOTestTaggedModuleBase
 
 # Set the parameters of the stub functions, for commands that aren't installed; the stubs only need the parameters that the script passes
 $script:OZOTestStubParameters = [Ordered]@{

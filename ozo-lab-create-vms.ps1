@@ -1,13 +1,13 @@
 #Requires -Version 5.1
-#Requires -Modules @{ModuleName="OZO";ModuleVersion="1.10.0"},@{ModuleName="OZOFiles";ModuleVersion="1.3.0"},@{ModuleName="OZOLogger";ModuleVersion="1.2.1"}
+#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}
 #Requires -RunAsAdministrator
 
 <#PSScriptInfo
-    .VERSION 1.0.2
+    .VERSION 1.0.3
     .GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2
     .AUTHOR Andy Lievertz <alievertz@onezeroone.dev>
     .COMPANYNAME One Zero One
-    .COPYRIGHT Copyright (C) 2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).
+    .COPYRIGHT Copyright (C) 2026 Andy Lievertz. Released under the GNU General Public License, version 3 only (GPL-3.0-only).
     .TAGS Hyper-V Lab ActiveDirectory Linux AlmaLinux Debian
     .LICENSEURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/blob/main/LICENSE
     .PROJECTURI https://github.com/onezeroone-dev/OZO-Lab-Create-VMs
@@ -89,9 +89,9 @@
     .LINK
     https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/
     .NOTES
-    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires the OZO module (1.10.0 or later), the OZOFiles module (1.3.0 or later) and the OZOLogger module (1.2.1 or later). The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, or when an unexpected error stops the run, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
+    Run this script in an Administrator PowerShell session (Windows PowerShell 5.1 or PowerShell 7). It requires exactly these module versions: OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0. A newer version alone isn't accepted; the exact versions can be installed beside newer ones. The VMs aren't started. Exit codes: 1 when any VM is Invalid, Failed or RollbackFailed, or when an unexpected error stops the run, and 0 otherwise, in every mode. The writability check creates and deletes a temporary file in the VHDX folder, even with -WhatIf.
 
-    Copyright (C) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only. This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
+    Copyright (C) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-3.0-only. This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 only. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/gpl-3.0.html for details.
 #>
 
 # Parameters

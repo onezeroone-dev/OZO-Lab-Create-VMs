@@ -29,16 +29,34 @@ Describe "Script file" {
     It "spells every return keyword in lowercase" {
         @($script:Tokens | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Return -and $_.Text -cne "return" }).Count | Should -Be 0
     }
-    It "requires elevation, Windows PowerShell 5.1 or later, and OZO 1.10.0, OZOFiles 1.3.0 and OZOLogger 1.2.1 or later" {
+    It "requires elevation, Windows PowerShell 5.1 or later, and exactly OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, in that order (1.0.3)" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
-        $Modules = @{}
-        ForEach ($Module in $Requirements.RequiredModules) { $Modules[$Module.Name] = $Module.Version }
-        $Modules.Keys.Count | Should -Be 3
-        $Modules["OZO"] | Should -Be ([Version]"1.10.0")
-        $Modules["OZOFiles"] | Should -Be ([Version]"1.3.0")
-        $Modules["OZOLogger"] | Should -Be ([Version]"1.2.1")
+        # RequiredVersion is the exact version; OZOLogger comes before OZOFiles, so OZOFiles' own OZOLogger minimum is met by the exact OZOLogger and no second one is loaded
+        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.RequiredVersion }) | Should -Be @("OZO 1.11.0", "OZOLogger 1.2.1", "OZOFiles 1.4.0")
+        # No entry has a minimum or a maximum, which would make a range of it, or a GUID
+        ForEach ($Module in $Requirements.RequiredModules) {
+            $Module.Version | Should -BeNullOrEmpty -Because $Module.Name
+            $Module.MaximumVersion | Should -BeNullOrEmpty -Because $Module.Name
+            $Module.Guid | Should -BeNullOrEmpty -Because $Module.Name
+        }
+        # The whole line, as the three OZO Lab host scripts share it
+        $ModuleLines = @(Get-Content -LiteralPath $script:ScriptPath | Where-Object { $_ -match '^#Requires\s+-Modules\b' })
+        $ModuleLines.Count | Should -Be 1
+        $ModuleLines[0] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}'
+        (Get-Content -LiteralPath $script:ScriptPath)[1] | Should -BeExactly $ModuleLines[0]
+    }
+    It "is tested against the same module versions that it requires: the tests' tag list names OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, in the #Requires order (1.0.3)" {
+        # OZOTestDoubles.ps1 takes each module from the Git tag in this list; a pin that moves in the script only, or in the list only, fails here
+        @($script:OZOPinnedModule.Keys | ForEach-Object { $_ + " " + $script:OZOPinnedModule[$_].Version + " " + $script:OZOPinnedModule[$_].Tag }) | Should -Be @("OZO 1.11.0 v1.11.0", "OZOLogger 1.2.1 v1.2.1", "OZOFiles 1.4.0 v1.4.0")
+        # The modules loaded in this session are those versions, from the tagged copies
+        ForEach ($ModuleName in @("OZO", "OZOLogger", "OZOFiles")) {
+            $Loaded = @(Get-Module -Name $ModuleName)
+            $Loaded.Count | Should -Be 1 -Because $ModuleName
+            [String]$Loaded[0].Version | Should -Be $script:OZOPinnedModule[$ModuleName].Version
+            $Loaded[0].ModuleBase | Should -Be $script:OZOTaggedModuleBase[$ModuleName]
+        }
     }
     It "doesn't use the old AD script's OZO checks, which #Requires -RunAsAdministrator covers" {
         $script:Text | Should -Not -Match 'Get-OZOUserInteractive|Test-OZOLocalAdministrator|Test-OZOHyperVAdministrator'
@@ -108,18 +126,18 @@ Describe "Script file" {
 }
 
 Describe "PSScriptInfo" {
-    It "has version 1.0.2 and its own GUID, not the old scripts' GUIDs" {
-        $script:Text | Should -Match '(?m)\.VERSION 1\.0\.2\r?$'
+    It "has version 1.0.3 and its own GUID, not the old scripts' GUIDs" {
+        $script:Text | Should -Match '(?m)\.VERSION 1\.0\.3\r?$'
         $script:Text | Should -Match '\.GUID 3e6c6c4d-84ce-4315-997c-4152c50117f2'
         $script:Text | Should -Not -Match '15911562-b8c2-4cdc-bd8c-cdbe3265f746|e2071482-27a4-415c-b3db-43d5351d24bb'
     }
     It "points <_> at the OZO-Lab-Create-VMs repository" -ForEach @("LICENSEURI", "PROJECTURI", "RELEASENOTES") {
         $script:Text | Should -Match ("(?m)\." + $_ + " https://github\.com/onezeroone-dev/OZO-Lab-Create-VMs(/\S*)?\r?$")
     }
-    It "has the author, company and copyright lines" {
+    It "has the author and company lines, and the GPL-3.0-only copyright line (1.0.3)" {
         $script:Text | Should -Match '\.AUTHOR Andy Lievertz <alievertz@onezeroone\.dev>'
         $script:Text | Should -Match '\.COMPANYNAME One Zero One'
-        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2026 Andy Lievertz. Released under the GNU General Public License, version 2 only (GPL-2.0-only).') + '\r?$')
+        $script:Text | Should -Match ('(?m)^    \.COPYRIGHT ' + [Regex]::Escape('Copyright (C) 2026 Andy Lievertz. Released under the GNU General Public License, version 3 only (GPL-3.0-only).') + '\r?$')
     }
     It "leaves .EXTERNALMODULEDEPENDENCIES empty, because the modules are in the PowerShell Gallery and #Requires carries them" {
         # Publish-Script leaves the modules named in .EXTERNALMODULEDEPENDENCIES out of the published dependencies, so Install-Script wouldn't install them
@@ -199,12 +217,41 @@ Describe "Parameters and help" {
         ($script:Help.relatedLinks | Out-String) | Should -Match ([Regex]::Escape("https://onezeroone.dev/ozo-lab-part-iii-installation-prerequisites/"))
         ($script:Help.alertSet | Out-String) | Should -Match "Administrator"
     }
-    It "has the copyright and GPL-2.0-only notice in .NOTES, and nothing after it" {
+    It "ends .NOTES with the copyright and GPL-3.0-only notice, version 3 only and never 'or later', and nothing after it, because a Gallery install has no LICENSE file (1.0.3)" {
         $Notes = ($script:Help.alertSet | Out-String) -replace '\s+', ' '
-        $Notes | Should -Match ([Regex]::Escape("Copyright (C) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-2.0-only."))
-        $Notes | Should -Match ([Regex]::Escape("WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details."))
-        # A comment directly after the help block leaks into .NOTES; a blank line must separate them
-        $Notes.Trim() | Should -Match "for details\.$"
+        # The licence paragraph is the last one, starting at its copyright line
+        $Index = $Notes.LastIndexOf("Copyright (C)")
+        $Index | Should -BeGreaterThan 0
+        # A comment directly after the help block leaks into .NOTES; a blank line must separate them, so the notice ends the notes
+        $Notes.Substring($Index).Trim() | Should -BeExactly 'Copyright (C) 2026 Andy Lievertz. SPDX-License-Identifier: GPL-3.0-only. This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, version 3 only. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See https://www.gnu.org/licenses/gpl-3.0.html for details.'
+        $Notes | Should -Not -Match 'any later version|GPL-3\.0-or-later|GPL-2\.0|old-licenses|version 2'
+    }
+    It "says in .NOTES exactly which module versions the script requires, never 'or later' (1.0.3)" {
+        $Notes = ($script:Help.alertSet | Out-String) -replace '\s+', ' '
+        $Notes | Should -Match ([Regex]::Escape("It requires exactly these module versions: OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0."))
+        $Notes | Should -Not -Match 'or later'
+        # No other version of the three modules is named anywhere in the help
+        $script:Text.Substring(0, $script:Text.IndexOf("# Parameters")) | Should -Not -Match '1\.10\.0|1\.3\.0'
+    }
+    It "says in the README's License section that the script is GPL-3.0-only, with version 3's warranty sections, never 'or later' (1.0.3)" {
+        $Readme = [System.IO.File]::ReadAllText((Join-Path -Path $PSScriptRoot -ChildPath "..\..\README.md"))
+        # Should -Match doesn't set $Matches here, so match with .NET
+        $Match = [Regex]::Match($Readme, '(?ms)^## License\r?\n(.*?)^## ')
+        $Match.Success | Should -BeTrue
+        $Section = $Match.Groups[1].Value
+        $Section | Should -Match '(?m)^Copyright \(C\) 2026 Andy Lievertz\.\r?$'
+        $Section | Should -Match ([Regex]::Escape('released under the [GNU General Public License, version 3 only (GPL-3.0-only)](LICENSE)'))
+        $Section | Should -Match 'see sections 15 and 16 of the licence'
+        $Section | Should -Not -Match 'or later|any later version|GPL-3\.0-or-later|GPL-2\.0-only\)\]|sections 11 and 12|All rights reserved'
+    }
+    It "has a LICENSE file that is the unmodified GNU General Public License, version 3 (gnu.org's gpl-3.0.txt) (1.0.3)" {
+        $License = [System.IO.File]::ReadAllText((Join-Path -Path $PSScriptRoot -ChildPath "..\..\LICENSE")).Replace("`r`n", "`n")
+        $License | Should -Match '\A\s*GNU GENERAL PUBLIC LICENSE\n\s*Version 3, 29 June 2007\n'
+        # SHA-256 of https://www.gnu.org/licenses/gpl-3.0.txt with LF line endings; the checkout has CRLF (.gitattributes)
+        $Sha = [System.Security.Cryptography.SHA256]::Create()
+        $Hash = -join @($Sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($License)) | ForEach-Object { $_.ToString("x2") })
+        $Sha.Dispose()
+        $Hash | Should -Be "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
     }
     It "documents the <_> parameter" -ForEach @("AD", "Linux", "ClientISOPath", "ServerISOPath", "AlmaLinuxISOPath", "DebianISOPath", "HyperVSwitch", "VHDXDir", "WhatIf", "Confirm") {
         $Name = $_
