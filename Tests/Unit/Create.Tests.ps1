@@ -317,6 +317,26 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             Should -Invoke -CommandName Test-OZOPath -Times 1 -Exactly -ParameterFilter { $Path -eq $script:Parameters.VHDXDir -and $Writable.IsPresent }
             Should -Invoke -CommandName New-VM -Times 0 -Exactly
         }
+        It "creates nothing when -VHDXDir is a file, which the writability check alone would pass<Case> (1.0.3)" -ForEach @(
+            @{ Case = ""; Extra = @{} }
+            @{ Case = ", with -WhatIf"; Extra = @{ WhatIf = $true } }
+        ) {
+            # The mocked Test-OZOPath answers True, as the real one in OZOFiles 1.4.0 does for a file that can be opened for writing; before the fix both VMs went on to New-VM, or were Declined under -WhatIf
+            $File = Join-Path -Path $script:Parameters.VHDXDir -ChildPath "OZO.Test.NotAFolder.txt"
+            [System.IO.File]::WriteAllText($File, "keep me")
+            $script:Parameters.VHDXDir = $File
+            $Results = @(& $script:ScriptUnderTest @script:Parameters @Extra)
+            $Results.Status | Should -Be @("Invalid", "Invalid")
+            $Expected = "The VHDX folder '" + $File + "' is a file, not a folder."
+            ForEach ($Result in $Results) { $Result.Messages | Should -Be @($Expected) }
+            @(Get-OZOTestLogMessage -Level Error | Where-Object { $_ -ceq $Expected }).Count | Should -Be 1
+            $LASTEXITCODE | Should -Be 1
+            # The VMs were never listed, nothing was created and the file is as it was
+            Should -Invoke -CommandName Get-VM -Times 0 -Exactly
+            Should -Invoke -CommandName New-VM -Times 0 -Exactly
+            Should -Invoke -CommandName New-VHD -Times 0 -Exactly
+            [System.IO.File]::ReadAllText($File) | Should -BeExactly "keep me"
+        }
         It "reports every environment problem at once" {
             (Get-OZOTestState).FeatureState = "Disabled"
             (Get-OZOTestState).Switches = @()

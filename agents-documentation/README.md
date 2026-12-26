@@ -14,6 +14,7 @@ agent, but they're readable by the human. They're maintained by the
 4. [DECISIONS.md](DECISIONS.md): why things are the way they are.
 5. [SOURCES.md](SOURCES.md): research references.
 6. [LOG.md](LOG.md): session history, if you need more context.
+7. [HISTORY.md](HISTORY.md): finished text moved out of STATUS.md, word for word.
 
 Approved plans are kept in [plans/](plans/), named
 `<project>-<subject>-plan-<variant>.md`.
@@ -43,8 +44,9 @@ list, so keep it accurate and don't remove past contributors.
 - Claude (consultant): coordination, decisions with the human, handoff
 - Pshelly: PowerShell script, Pester suite, mutation testing; merged AD and Linux script (2026-12-05); D21-D24 (to 2026-12-10); 1.0.1, the switch to the OZO and OZOFiles module functions, D27, and the fixes from Contesta's audit (2026-12-16)
 - PaulBlart: security review (L7 guards); SECURITY.md review (2026-12-05); review of D24's Downloads lookup (2026-12-10); security review of 1.0.1's switch to the module functions (2026-12-16)
+- PaulBlart, Claude (consultant) (2026-12-26): the member threat model, [THREAT-MODEL.md](THREAT-MODEL.md), drafted with the code open, checked against the code and agreed with the human
 - Commela: comments, comment-based help, README and CHANGELOG; merged README and CHANGELOG 1.0.0 (2026-12-05); D24 documentation pass (2026-12-10); 1.0.1 wording pass (2026-12-16)
 - Contesta: test audit and independent runs; re-audit of the merged suite, green and sound (2026-12-05); D21-D24 audits (to 2026-12-10); 1.0.1 audit, green and sound (2026-12-16)
-- Lawra: licensing, copyright and trademark review; merge licensing review; SECURITY.md and terms wording (2026-12-05)
+- Lawra: licensing, copyright and trademark review; model-script copyright lines checked (2026-12-19); merge licensing review; SECURITY.md and terms wording (2026-12-05)
 - Linny: Hyper-V host, lab networking and Linux VM settings review for the merge (2026-12-05)
 - Dinny: operator-experience and Windows client review for the merge (2026-12-05)

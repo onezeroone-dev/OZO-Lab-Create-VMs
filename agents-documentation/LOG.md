@@ -1,12 +1,51 @@
 # Session log
 
+## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
+
+Agents: the consultant, Pshelly (pin move), Commela (README, CHANGELOG, comments, DECISIONS wording; the error text read and kept), Contesta (official run and audit).
+- Pshelly: OZOLogger pin 1.2.1 to 1.2.2 (D31); the tests' tag list, newer fake 1.2.3, older fake 1.2.1 (a version 1.0.2 accepted, so one RQ3 title changed); the CHANGELOG row's "accepted" sentence corrected. A stale tag beside the new version failed `Script.Tests.ps1:52` on her first run, as it should.
+- Commela: one PSResourceGet sentence in the README (proven on PowerShell 7 with PSResourceGet 1.2.1 only); the README now says a file given as `-VHDXDir` is refused; "Superseded in part" on D29.
+- The human: the runner's exit 1 on any failure is confirmed; no "start a new PowerShell window" sentence in the README.
+- Contesta: green with gaps, sound. 430 passed, 6 skipped on 7 and 64-bit 5.1; 50, 0 skipped from 32-bit; PSSA 0. Killed or failing as they should: O1 (script from before D30), V1 (file check off), V2b (require a folder), V3 (message), V4 (`$Return` not set), P1 (line 2 back to 1.2.1), P2 (`.NOTES` stale), P3a (pin table back to 1.2.1), P4 (fake logger stale), P5 (newer fake stale), P8 (RQ3 `Exact` stale), M1 (the whole 1.0.2 line), K1 (skip rule `-eq` to `-ge`, the earlier survivor), R1 to R3 (runner). P3b (stale tag) fails loudly; P1r (a failing run through the runner) exits 1; B0 (baseline) exits 0. Survived: V5 (`ElseIf` to `If`, F2), K2 (skip always, F1), P6 (older fake left at 1.2.0, equivalent).
+
+## 2026-12-26, second session (test findings; OZOLogger 1.2.2 first)
+
+Agents: the consultant, Pshelly (`-VHDXDir` fix, low test findings).
+- Pshelly: a file given as `-VHDXDir` is refused at the host checks (D30; before, `-WhatIf` reported four VMs to create and exited 0); skip-rule tests, flattening, runner exit 1, `Runner.Tests.ps1`. 427 passed, 9 skipped on 7 and 5.1; nine 5.1 refusals ran from 32-bit 5.1. Not yet Contesta's run.
+- THREAT-MODEL.md reworded after PaulBlart's check (the pin limits accidents and drift).
+- The human: OZOLogger 1.2.2 (GPL-3.0-only) is released first and the pin moves to it. Pin places: script `:2`, `:92`; `Tests/Support/OZOTestDoubles.ps1:9,31`; `Requires.Tests.ps1:31,32,161,263,193,194,195` and the fakes at `:37` (1.2.2 becomes 1.2.3) and `:38` (1.2.0 becomes 1.2.1); `Script.Tests.ps1:32,37,47,50,52,231`; `CHANGELOG.md:5`; `KNOWLEDGE.md:15,19,23,30`.
+
+## 2026-12-26 (consultant: member threat model agreed)
+
+- Agents: the consultant; PaulBlart (drafted the file and its report earlier the same day).
+- The member threat model agreed with the human, choice by choice (D28): tier Published; two accepted-risk rows with agreed reopening conditions; D25's I1, I3 and F3 moved out of the table.
+- The human decided exact module versions for every OZO Lab script (not built).
+- Documentation only: no code changed, no suite run. The new file is ASCII; links checked.
+
+## 2026-12-23 (tests: no exact module version pins)
+
+Agents: the consultant, Pshelly (fix), Contesta (audit and official run).
+- `#Requires` tests pinned OZO 1.10.0 and OZOFiles 1.3.0 and went red when OZO 1.11.0 and OZOFiles 1.4.0 were released (28 failures across five callers). They now read the version from each dev manifest and the minimum from the script's `#Requires` (KNOWLEDGE.md note); the base-path check is kept. Test-only; the script is unchanged.
+- Results (Contesta, unelevated, pwsh 7.6.11 and 5.1.26100): 382 passed, 2 skipped, exit 0 in both editions; PSSA 0 on the changed file. Skips: the by-design 5.1 refusal cases.
+- Mutants: Pshelly on OZO-Lab-Create-VMs, all killed: #Requires minimum above dev; same-version copy ahead in PSModulePath; 1.99.0 copy ahead. Contesta: MC1 (Support-Doctor, bare `OZO` in #Requires) killed; MC2 (Installer-Customizer, dev OZO 1.12.0) survived as intended, a control; MC3 (Installer-Customizer, #Requires equal to dev) RQ1 passes, >= holds.
+- Open, optional: the `#Requires` minimums are still hard-coded in a few tests by design (OZOFiles STATUS step 3).
+
+## 2026-12-19 (Orchestrator housekeeping: change log order, copyright year, line endings)
+
+- Agents: consultant, Lawra (read-only check of the model script's copyright and licence lines, for Orchestrator's `powershell-new-script.md`).
+- `CHANGELOG.md` is newest first (versions reversed, rows within a version unchanged), the house order; documentation only.
+- Copyright line `2025-2026` changed to `2026` (the human: 2025 was carried over from the script this one was based on) in the script's `.COPYRIGHT` and `.NOTES`, the README and the two Script.Tests.ps1 checks. Comments only. 382 passed, 2 skipped on 7 and 5.1, exit 0, PSSA 0. The human: no release for this alone; it ships as 1.0.3 with the next functional change.
+- Line endings: `.gitattributes` (`w/mixed`) and `agents-documentation/STATUS.md` (`w/lf`) re-checked out from a clean tree; all files now `i/lf w/crlf`. A `sed -i` in Git Bash had also turned three edited files to LF this session; converted back before committing.
+
 ## 2026-12-19 (Pshelly: 1.0.2, exit 1 instead of 0 when an error escapes the Main class)
 
-- Agents: Pshelly (the human approved the fix and version). Not committed; the consultant commits.
+- Agents: consultant, Pshelly, Contesta (the human approved the fix and version). Contesta's mutants: M1 old line killed; M2 no LASTEXITCODE survived (then killed by Pshelly's in-process test); M3 Write-Error killed; M4 empty Catch killed; M5 Write-Error + exit 0 killed; M6 throw $_ survived, equivalent. Not committed; the consultant commits.
 - Bug: `[Main]::new(...)` at script level had no `Try`/`Catch`, so a .NET or method exception escaping it (for example `ShouldProcess` under `-NonInteractive -Confirm`) or a strict-mode error ended only that statement, and the script exited 0. Fix: `Try`/`Catch`; the `Catch` sets `$global:LASTEXITCODE = 1` and calls `$PSCmdlet.ThrowTerminatingError($_)`. Version 1.0.2; CHANGELOG, README "Outputs" and the help's exit codes updated.
 - New test RQ4 (`Requires.Tests.ps1`, `-File` child, 5.1 and 7; Get-VM stub option returning no VMs, `-Confirm`): fails on 1.0.1 (exit 0, both editions), passes with the fix.
 - 381 passed, 2 skipped (RQ3 on 5.1: OZO 1.10.0 and OZOFiles 1.3.0 are installed in Program Files), exit 0, on 7.6.11 and 5.1.26100; PSSA 0.
 - Contesta's 1.0.2 audit (green with gaps, release OK); three test fixes the human approved (Pshelly): new in-process test in `Create.Tests.ps1` ("Both labs in one run": `New-OZOLogger` mocked to throw, so an exception escapes the `Main` constructor; asserts the rethrow and `$LASTEXITCODE` 1), proven by removing `$global:LASTEXITCODE = 1` (fails: "Expected 1, but got -1"), script restored, SHA256 unchanged; RQ4 also matches `Exception calling "ShouldProcess"`; `Requires.Tests.ps1` labels now say "1.0.1 and 1.0.2". 382 passed, 2 skipped, exit 0, on both editions; PSSA 0.
+- Released v1.0.2 (consultant, merge-release): PR #3, merge `35bc783`, https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2; `development` rebuilt from `main`. The human published to the Gallery; verified the same day (tool `-VerifyOnly` Verified, exit 0; nupkg: id, version, OZO 1.10.0 / OZOFiles 1.3.0 / OZOLogger 1.2.1 equal `#Requires`, signature Valid `19427FB7…` timestamped, script equal to `git -c core.autocrlf=false archive v1.0.2`).
+- RQ3 on 5.1 skips on `ZA-XPS-8940`; Contesta's options to run it unskipped: (a) remove OZO from the AD lab client, install Pester 5.5+, clone the three repos, run the 5.1 suite unelevated; (b) Windows Sandbox, same setup; (c) temporarily move the host's all-users OZO and OZOFiles out of Program Files (elevated, the human's call).
 
 ## 2026-12-19 (README credit: Claude only)
 
