@@ -38,10 +38,14 @@ are entries in [DECISIONS.md](DECISIONS.md).
   turned on. A setting that gives a lab VM more over the host or the LAN
   than the README's tables say is a finding.
 - **The three modules the script loads:** OZO, OZOFiles and OZOLogger.
-  `#Requires` names a minimum version of each, not an exact one, and the
-  README installs the latest. Someone who can publish one of them reaches
-  this script at its next run. Decided 2026-12-26: the script will require exact versions. Not
-  built yet; open until it is.
+  From version 1.0.3 `#Requires` names an exact version of each, and
+  `Install-Script` installs those versions beside any others. This limits
+  accidents and drift: a newer version published under those names isn't
+  loaded until a release of this script moves the pin. It isn't a defence
+  against someone who can publish as the author, who can publish this
+  script with any pin. It is a version number, not a hash: nothing checks
+  a module's files or signature when it loads. A fix in a module reaches
+  operators only with a release of this script.
 
 ## Out of scope
 
@@ -116,3 +120,13 @@ agreed on 2026-12-26.
   with a symbolic link to a file or to a network share; the desktop
   account lookup is tested with test doubles only. No precondition: a
   gap in verification. Review of 2026-12-10.
+- A module with the required version number in a folder that comes
+  earlier on the module path is loaded in place of the installed one.
+  Precondition: write access to the module folders or the module path of
+  the account that runs the script, which is that account or an
+  administrator. Review of 2026-12-26. (Out of scope.)
+- **Informational:** in a PowerShell session that has also loaded a
+  newer version of a required module (by `Import-Module`, or by calling
+  a command that only the newer version has), a later run in that
+  session calls the newer version. Precondition: none; no attacker. A
+  new session loads only the required versions. Review of 2026-12-26.

@@ -39,6 +39,12 @@ BeforeAll {
         "OZOFiles Newer"  = New-FakeModule -Folder "NewerOZOFiles" -Name "OZOFiles" -Version "1.4.1" -Guid "dbf0be63-db6e-44cd-bed5-57460b52b64f" -Body 'Function Test-OZOPath { $true }'
         "OZOFiles Older"  = New-FakeModule -Folder "OlderOZOFiles" -Name "OZOFiles" -Version "1.3.0" -Guid "dbf0be63-db6e-44cd-bed5-57460b52b64f" -Body 'Function Test-OZOPath { $true }'
     }
+    # Create a module that nothing real has, at one version and just above and below it, each in a folder of its own, for the tests of the skip rule
+    $script:SkipProbeFolder = @{
+        "Exact" = New-FakeModule -Folder "SkipProbeExact" -Name "OZO.Test.SkipProbe" -Version "1.0.0" -Guid "0f0e0d0c-0b0a-4009-8807-060504030201" -Body 'Function Get-OZOTestSkipProbe { "exact" }'
+        "Newer" = New-FakeModule -Folder "SkipProbeNewer" -Name "OZO.Test.SkipProbe" -Version "1.0.1" -Guid "0f0e0d0c-0b0a-4009-8807-060504030201" -Body 'Function Get-OZOTestSkipProbe { "newer" }'
+        "Older" = New-FakeModule -Folder "SkipProbeOlder" -Name "OZO.Test.SkipProbe" -Version "0.9.9" -Guid "0f0e0d0c-0b0a-4009-8807-060504030201" -Body 'Function Get-OZOTestSkipProbe { "older" }'
+    }
     $script:SystemModules = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\Modules"
 
     # Write the child copy: the script without its elevation line, so it runs unelevated, with stubs for every Hyper-V and Dism command it calls, defined after Set-StrictMode
@@ -74,14 +80,18 @@ BeforeAll {
         [System.IO.File]::WriteAllText($ISO, "iso")
         $script:Arguments += @(("-" + $Key + "ISOPath"), $ISO)
     }
+    # The same arguments with -VHDXDir naming an ordinary file, or a path where nothing is
+    $script:NotAFolder = Join-Path -Path $script:Root -ChildPath "OZO.Test.NotAFolder.txt"
+    [System.IO.File]::WriteAllText($script:NotAFolder, "keep me")
+    $script:NoSuchFolder = Join-Path -Path $script:Root -ChildPath "OZO.Test.NoSuchFolder"
 
     # The hosts to run the child in: Windows PowerShell 5.1 always, and PowerShell 7 when it is installed
     $script:PowerShell51 = Join-Path -Path ([Environment]::SystemDirectory) -ChildPath "WindowsPowerShell\v1.0\powershell.exe"
     $script:PowerShell7 = @(Get-Command -Name pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Source })
 
-    # Run a PowerShell child with the given module folders, Hyper-V feature state, existing VMs ("All" four, or "None") and extra arguments; return its output lines and exit code
+    # Run a PowerShell child with the given module folders, Hyper-V feature state, existing VMs ("All" four, or "None"), extra arguments and, if they must differ, the script's own arguments; return its output lines and exit code
     Function Invoke-Child {
-        Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Feature = "Enabled", [String[]]$Command = @(), [String]$VMs = "All", [String[]]$Extra = @())
+        Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Feature = "Enabled", [String[]]$Command = @(), [String]$VMs = "All", [String[]]$Extra = @(), [String[]]$Arguments = $script:Arguments)
         $Variables = @{ PSModulePath = (($ModuleFolders + @($script:SystemModules)) -join ";"); OZO_CVM_FEATURE = $Feature; OZO_CVM_VMS = $VMs }
         $Saved = @{}
         ForEach ($Key in $Variables.Keys) { $Saved[$Key] = [Environment]::GetEnvironmentVariable($Key, "Process") }
@@ -93,7 +103,7 @@ BeforeAll {
             If ($Command.Count -gt 0) {
                 $Lines = @(& $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command $Command 2>&1 | ForEach-Object { [String]$_ })
             } Else {
-                $Lines = @(& $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script:Child @script:Arguments @Extra 2>&1 | ForEach-Object { [String]$_ })
+                $Lines = @(& $Exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script:Child @Arguments @Extra 2>&1 | ForEach-Object { [String]$_ })
             }
             $Code = $LASTEXITCODE
         } Finally {
@@ -113,6 +123,18 @@ BeforeAll {
         }
         # Return the folders from the marked lines only
         return @($Probe.Lines | Where-Object { $_ -clike "EXACT-COPY *" } | ForEach-Object { $_.Substring(11).Trim() })
+    }
+    # Return why a refusal test must be skipped, or an empty string when it can run. It is skipped only when the child would find exactly the pinned version somewhere the test doesn't control (an all-users install, which a 5.1 child always searches); any other installed version can't satisfy #Requires, so the test runs
+    Function Get-SkipReason {
+        Param ([String]$Exe, [String[]]$ModuleFolders, [String]$Name, [String]$Version)
+        $Installed = @(Get-ExactCopy -Exe $Exe -ModuleFolders $ModuleFolders -Name $Name -Version $Version)
+        # Determine if the child finds the exact version
+        If ($Installed.Count -gt 0) {
+            # Exact version is there; return the reason, naming each folder
+            return ($Name + " " + $Version + " is installed where the child finds it: " + ($Installed -join "; "))
+        }
+        # Exact version is nowhere the child searches; return an empty string
+        return ""
     }
     # Return the "STUB MODULE" lines of a run, one per module the child had loaded when the script's body started
     Function Get-LoadedModuleLine {
@@ -184,22 +206,24 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
             }
         })
         $Folders.Count | Should -Be $(If ($Other -eq "None") { 2 } Else { 3 })
-        # Skip only when the child would find exactly the pinned version somewhere the test doesn't control (an all-users install, which a 5.1 child always searches); any other installed version can't satisfy #Requires, so the test runs
-        $Installed = @(Get-ExactCopy -Exe $script:Exe -ModuleFolders $Folders -Name $Name -Version $Exact)
-        If ($Installed.Count -gt 0) { Set-ItResult -Skipped -Because ($Name + " " + $Exact + " is installed where the child finds it: " + ($Installed -join "; ")); return }
+        # Skip only when Get-SkipReason gives a reason (the SK tests below check that rule)
+        $Reason = Get-SkipReason -Exe $script:Exe -ModuleFolders $Folders -Name $Name -Version $Exact
+        If ($Reason -ne "") { Set-ItResult -Skipped -Because $Reason; return }
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $Folders
         # Nothing of the script ran: no module line, no log line, no stub
         $Run.Out | Should -Not -Match "(?m)^(LOG|STUB) "
+        # The child's error text is wrapped at the console's width, between words, so a phrase can be split over two lines; match it with every run of white space made one space (powershell-pitfalls.md, the RequiredVersion entry)
+        $Flat = $Run.Out -replace '\s+', ' '
         # The refusal is #Requires' own, naming the module case-sensitively, because a case-insensitive "OZO" also matches the file name in any error's position line
-        $Run.Out | Should -Match "ScriptRequiresMissingModules|cannot be found with RequiredVersion"
+        $Flat | Should -Match "ScriptRequiresMissingModules|cannot be found with RequiredVersion"
         If ($Key -eq "51") {
             # Windows PowerShell 5.1 lists the missing module and names no version, even when another version is installed
-            $Run.Out | Should -CMatch ("are missing: " + [Regex]::Escape($Name) + "\.")
-            $Run.Out | Should -Not -Match "RequiredVersion"
-            $Run.Out | Should -Not -Match ("\b" + [Regex]::Escape($Exact) + "\b")
+            $Flat | Should -CMatch ("are missing: " + [Regex]::Escape($Name) + "\.")
+            $Flat | Should -Not -Match "RequiredVersion"
+            $Flat | Should -Not -Match ("\b" + [Regex]::Escape($Exact) + "\b")
         } Else {
             # PowerShell 7 names the module and the exact version
-            $Run.Out | Should -CMatch ("The module '" + [Regex]::Escape($Name) + "' cannot be found with RequiredVersion '" + [Regex]::Escape($Exact) + "'")
+            $Flat | Should -CMatch ("The module '" + [Regex]::Escape($Name) + "' cannot be found with RequiredVersion '" + [Regex]::Escape($Exact) + "'")
         }
         $Run.Code | Should -Be 1
     }
@@ -250,5 +274,55 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Run.Out | Should -Match "(?m)^STUB CALLED Get-VM"
         $Run.Out | Should -Not -Match "STUB: unexpected"
         $Run.Code | Should -Be $Code
+    }
+    It "RQ7 <HostName>: refuses -VHDXDir at the host checks, exiting 1 and reaching no VM command, when it is <Case>, with OZOFiles from its release tag (1.0.3)" -ForEach @(
+        @{ Case = "an existing file, which the writability check alone passes"; Target = "File"; Problem = "is a file, not a folder." }
+        @{ Case = "a path where nothing is, as before"; Target = "Missing"; Problem = "does not exist or is not writable." }
+    ) {
+        # No VM exists, so a -VHDXDir that got past the host checks would send every VM on to New-VM, whose stub throws "STUB: unexpected"; before the fix that happened for a file
+        $Path = $(If ($Target -eq "File") { $script:NotAFolder } Else { $script:NoSuchFolder })
+        [String[]] $Arguments = $script:Arguments.Clone()
+        $Arguments[2] | Should -BeExactly "-VHDXDir"
+        $Arguments[3] = $Path
+        $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $script:GoodFolders -VMs "None" -Arguments $Arguments
+        Get-LoadedModuleLine -Run $Run | Should -Be $script:GoodModuleLines
+        # One host error, and all four VMs Invalid with it
+        $Message = "The VHDX folder '" + $Path + "' " + $Problem
+        @($Run.Lines | Where-Object { $_.Trim() -ceq ("LOG Error: " + $Message) }).Count | Should -Be 1
+        @($Run.Lines | Where-Object { $_.Trim() -cmatch ("^LOG Error: OZO (AD|Linux) Lab [A-Za-z ]+: Invalid\. " + [Regex]::Escape($Message) + "$") }).Count | Should -Be 4
+        @($Run.Lines | Where-Object { $_ -clike "LOG Error: *" }).Count | Should -Be 5
+        # The switch check ran, the VMs were never listed and no other Hyper-V command was reached
+        $Run.Out | Should -Match "(?m)^STUB CALLED Get-VMSwitch\s*$"
+        $Run.Out | Should -Not -Match "(?m)^STUB CALLED Get-VM\s*$"
+        $Run.Out | Should -Not -Match "STUB: unexpected"
+        $Run.Code | Should -Be 1
+        # Nothing was written: the file is as it was, and nothing was created at the missing path
+        [System.IO.File]::ReadAllText($script:NotAFolder) | Should -BeExactly "keep me"
+        Test-Path -LiteralPath $script:NoSuchFolder | Should -BeFalse
+    }
+    It "SK1 <HostName>: the skip rule finds a module, and gives a reason to skip, only at exactly the version asked for: <Case>" -ForEach @(
+        @{ Case = "the exact version alone is found"; Have = @("Exact"); Found = $true }
+        @{ Case = "the exact version is found among a newer and an older one"; Have = @("Newer", "Exact", "Older"); Found = $true }
+        @{ Case = "a newer version alone isn't"; Have = @("Newer"); Found = $false }
+        @{ Case = "an older version alone isn't"; Have = @("Older"); Found = $false }
+        @{ Case = "a newer and an older version together aren't"; Have = @("Newer", "Older"); Found = $false }
+        @{ Case = "no version isn't"; Have = @(); Found = $false }
+    ) {
+        # A rule that also took a newer (or older) version for the exact one would skip refusal tests that can run, and the run would still pass
+        $Folders = @($Have | ForEach-Object { $script:SkipProbeFolder[$_] })
+        $Copies = @(Get-ExactCopy -Exe $script:Exe -ModuleFolders $Folders -Name "OZO.Test.SkipProbe" -Version "1.0.0")
+        $Reason = Get-SkipReason -Exe $script:Exe -ModuleFolders $Folders -Name "OZO.Test.SkipProbe" -Version "1.0.0"
+        If ($Found -eq $true) {
+            $ExactBase = Join-Path -Path $script:SkipProbeFolder["Exact"] -ChildPath "OZO.Test.SkipProbe\1.0.0"
+            $Copies | Should -Be @($ExactBase)
+            $Reason | Should -Be ("OZO.Test.SkipProbe 1.0.0 is installed where the child finds it: " + $ExactBase)
+        } Else {
+            $Copies.Count | Should -Be 0
+            $Reason | Should -BeExactly ""
+        }
+    }
+    It "SK2 <HostName>: the skip rule's probe fails, and never gives a reason to skip or to run, when the child can't be asked" {
+        # A folder name that ends the probe's command early makes the child exit nonzero; the probe must throw, so the test that called it fails
+        { Get-SkipReason -Exe $script:Exe -ModuleFolders @($script:SkipProbeFolder["Exact"]) -Name "OZO.Test.SkipProbe; exit 7 #" -Version "1.0.0" } | Should -Throw -ExpectedMessage "The module probe in the child exited with 7:*"
     }
 }

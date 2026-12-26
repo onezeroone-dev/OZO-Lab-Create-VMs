@@ -403,8 +403,13 @@ Class Main {
             $this.AddEnvironmentError("Unable to list the Hyper-V switches (" + $_.Exception.Message + "). See " + $this.PrerequisitesURL)
             $Return = $false
         }
-        # Determine if the VHDX folder is not writable; WhatIf is off so -WhatIf can't make the check fail, and the check only writes and deletes a temporary file
-        If ((Test-OZOPath -Path $VHDXDir -Writable -WhatIf:$false -Confirm:$false) -eq $false) {
+        # Determine if the VHDX folder is a file; the writability check alone would pass a file that can be opened for writing
+        If ((Test-Path -LiteralPath $VHDXDir -PathType Leaf) -eq $true) {
+            # Folder is a file; record an error
+            $this.AddEnvironmentError("The VHDX folder '" + $VHDXDir + "' is a file, not a folder.")
+            $Return = $false
+        # ElseIf determine if the VHDX folder is not writable; WhatIf is off so -WhatIf can't make the check fail, and the check only writes and deletes a temporary file
+        } ElseIf ((Test-OZOPath -Path $VHDXDir -Writable -WhatIf:$false -Confirm:$false) -eq $false) {
             # Folder is not writable; record an error
             $this.AddEnvironmentError("The VHDX folder '" + $VHDXDir + "' does not exist or is not writable.")
             $Return = $false
