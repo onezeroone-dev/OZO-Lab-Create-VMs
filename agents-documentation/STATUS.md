@@ -1,6 +1,6 @@
 # Status
 
-Last handoff: 2026-12-26 (the member threat model agreed, [THREAT-MODEL.md](THREAT-MODEL.md); documentation only)
+Last handoff: 2026-12-26 (1.0.3 built on `development`: exact module versions, D29; not released)
 
 **Released: v1.0.2** (2026-12-19, PR #3, merge `35bc783`,
 https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2).
@@ -35,9 +35,15 @@ None.
 
 ## Next steps
 
+**1.0.3 is built, committed and pushed on `development` (2026-12-26), not released.** Exact module versions (DECISIONS.md, D29); the README relies on `Install-Script`. Tests: 401 passed, 9 skipped, exit 0 on 7 and 5.1; PSSA 0. **Contesta: green with gaps** (2026-12-26): the nine 5.1 refusal tests have never executed on this host; no test passes a file as `-VHDXDir`. Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-create-vms-1.0.3.md`.
+
+- **Release 1.0.3** (`merge-release`, then the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.1]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Waits for the human. Plan: `~/Git/Orchestrator/claude/plans/ozo-lab-exact-module-versions-plan-1.md`, step 7.
+- **Before or after release:** Close the 5.1 gap from 32-bit 5.1 (as in Customize-ISOs), Contesta. Pshelly, low: test the skip rule (mutant `-eq` to `-ge` survived, `Tests/Unit/Requires.Tests.ps1:105-116`); flatten white space before matching the 5.1 message (`:197`, Inferred); `Tests/Invoke-UnitTests.ps1:324` uncapped exit count; `KNOWLEDGE.md:12,18,21` stale.
+- **THREAT-MODEL.md** still says exact versions are "not built": reword after PaulBlart checks what the pin buys (plan step 5; it rides with his queued Implement-Prerequisites review).
+
+
 **From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
 
-- **Exact module versions (the human, 2026-12-26; not built).** `#Requires` names OZO, OZOFiles and OZOLogger by minimum version; the human decided every OZO Lab script requires exact versions (DECISIONS.md, D28; [THREAT-MODEL.md](THREAT-MODEL.md), "In scope"). Open until built. Pshelly first says what else the change does and whether a narrower one exists (`security-reviews.md`, section 4). Known costs: an operator who has only a newer module version is refused at start (a break for existing callers: the human's yes on the design is needed), a script release for each module release the script should get, new README install commands, and this repo's `#Requires` tests. One design for the three scripts: the OZO Lab global `STATUS.md`, step 8.
 - **Commela:** match `SECURITY.md` to the agreed [THREAT-MODEL.md](THREAT-MODEL.md) (agreed 2026-12-26). The points to check are in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-create-vms-member-model.md`, "For Commela".
 - **For the next security review:** restate or drop A1 (informational) and A2 (low) from the review of 2026-12-10; LOG.md records them as accepted, without their text. The report's "For the next review" list (hard links, the permission Hyper-V adds, integration services, `Test-Path` after the link check) goes in the brief.
 - **Record slips to fix (documentation only):** D15's "Open: Linny to confirm" was answered (guards stay On); D4's "Revisit if" has no verdict on record.
@@ -78,4 +84,6 @@ None.
 
 ## Open questions
 
+- **Medium left unfixed: for review (the human).** With OZOFiles 1.4.0, `Test-OZOPath -Writable` returns True for an existing file, so `-VHDXDir` pointing at a file passes the check at `ozo-lab-create-vms.ps1:407` and fails later (the later failure is Inferred, not run; Contesta: no test covers it). Operators already on OZOFiles 1.4.0 have this today. Recommendation: add a folder check with a test in 1.0.3, before release. Waiting on it: nothing else.
+- **OZOLogger 1.2.1 is GPL-2.0-only** while this script is GPL-3.0-only (Lawra: not a blocker, the case settled 2026-12-21; the exact pin holds the mix until a GPL-3.0-only OZOLogger is released and the pins move). Recommendation: queue that OZOLogger release.
 None; the last ones are answered in D25 and D26.
