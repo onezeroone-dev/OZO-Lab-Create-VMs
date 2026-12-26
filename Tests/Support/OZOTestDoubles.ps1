@@ -56,6 +56,7 @@ Function Export-OZOTestTaggedModule {
         [Parameter(Mandatory = $true)][ValidateSet("OZO", "OZOLogger", "OZOFiles")][String]$Name,
         [Parameter(Mandatory = $true)][String]$Destination
     )
+    # Get the module's pin, the path of its repository beside this repo, and the hint that ends every error
     $Pin = $script:OZOPinnedModule[$Name]
     $Repository = [System.IO.Path]::GetFullPath((Join-Path -Path $PSScriptRoot -ChildPath ("..\..\..\" + $Pin.Repository)))
     $Hint = (" The tests take " + $Name + " " + $Pin.Version + " from the tag " + $Pin.Tag + " of " + $Pin.Repository + ", cloned beside this repo; they need Git, and that tag (git fetch --tags).")
@@ -69,12 +70,14 @@ Function Export-OZOTestTaggedModule {
         # Repository is missing; throw
         throw ("There is no Git repository at " + $Repository + "." + $Hint)
     }
+    # Set the module's folders and the archive's path, and create the module's folder
     $ModuleRoot = Join-Path -Path $Destination -ChildPath $Name
     $ModuleBase = Join-Path -Path $ModuleRoot -ChildPath $Pin.Version
     $Archive = Join-Path -Path $Destination -ChildPath ($Name + "-" + $Pin.Version + ".zip")
     $null = New-Item -ItemType Directory -Path $ModuleRoot -Force
     # Git writes progress and errors to standard error, which stops a 5.1 session whose preference is Stop; keep the preference at Continue and read the exit codes
     $ErrorActionPreference = "Continue"
+    # Resolve the tag to its commit
     $TagOutput = @(& git -C $Repository rev-parse --verify --quiet ("refs/tags/" + $Pin.Tag + "^{commit}") 2>&1 | ForEach-Object { [String]$_ })
     # Determine if the tag is missing
     If ($LASTEXITCODE -ne 0) {
@@ -92,6 +95,7 @@ Function Export-OZOTestTaggedModule {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::ExtractToDirectory($Archive, $ModuleRoot)
     Remove-Item -LiteralPath $Archive -Force
+    # Set the path of the module's manifest
     $Manifest = Join-Path -Path $ModuleBase -ChildPath ($Name + ".psd1")
     # Determine if the manifest is missing or has another version
     If ((Test-Path -LiteralPath $Manifest -PathType Leaf) -eq $false -or [String](Import-PowerShellDataFile -LiteralPath $Manifest).ModuleVersion -ne $Pin.Version) {
@@ -109,6 +113,7 @@ If ($null -eq (Get-Variable -Name OZOTestTaggedModuleBase -Scope Global -ErrorAc
 }
 # Iterate over the pinned modules to import each one from its tag, once per session and in the #Requires order, so OZOFiles' own OZOLogger requirement is met by the pinned OZOLogger; importing a module with classes again can hide mocks from them on 5.1
 ForEach ($ModuleName in $script:OZOPinnedModule.Keys) {
+    # Get the copies of the module that are loaded
     $LoadedModule = @(Get-Module -Name $ModuleName)
     # Determine if the module isn't loaded yet
     If ($LoadedModule.Count -eq 0) {
