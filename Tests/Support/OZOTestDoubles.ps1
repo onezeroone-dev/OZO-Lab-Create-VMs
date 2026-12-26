@@ -6,7 +6,7 @@
 
     The script declares #Requires -RunAsAdministrator and #Requires -Modules, so it can't run in a session that isn't elevated or that lacks OZO, OZOFiles and OZOLogger. New-OZOScriptUnderTest writes a copy without the #Requires lines under the Pester TestDrive; the script itself is not changed, and the tests check that its #Requires lines are still there.
 
-    The script requires OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, exactly, so this file imports those versions from the release tags (v1.11.0, v1.2.1, v1.4.0) of the module repositories cloned beside this repo, read with git archive into the Pester TestDrive (never the repositories' working trees, an installed copy or a copy from the PowerShell Gallery), and throws if Git, a repository or a tag is missing, or another copy is already loaded. The OZO functions that find the desktop account run for real against fake CIM results (mocked with -ModuleName OZO); the OZOFiles link and download-mark checks run for real on the Pester TestDrive. Every test mocks New-OZOLogger, so the real OZOLogger never writes an event.
+    The script requires OZO 1.11.0, OZOLogger 1.2.2 and OZOFiles 1.4.0, exactly, so this file imports those versions from the release tags (v1.11.0, v1.2.2, v1.4.0) of the module repositories cloned beside this repo, read with git archive into the Pester TestDrive (never the repositories' working trees, an installed copy or a copy from the PowerShell Gallery), and throws if Git, a repository or a tag is missing, or another copy is already loaded. The OZO functions that find the desktop account run for real against fake CIM results (mocked with -ModuleName OZO); the OZOFiles link and download-mark checks run for real on the Pester TestDrive. Every test mocks New-OZOLogger, so the real OZOLogger never writes an event.
 
     If Dism or Hyper-V commands aren't installed, stub functions are defined so that Pester can mock them. Every test mocks them, so the real commands never run. Remove-OZOTestState removes the stubs in AfterAll.
 
@@ -28,7 +28,7 @@ If ((New-Object -TypeName Security.Principal.WindowsPrincipal -ArgumentList ([Se
 # Set the modules the script requires, in the order of its #Requires line (OZOLogger before OZOFiles, which requires it), each with the exact version the script pins, the Git tag of that release and the module's repository, cloned beside this repo; Script.Tests.ps1 checks that the versions equal the script's own
 $script:OZOPinnedModule = [Ordered]@{
     OZO       = [PSCustomObject]@{ Version = "1.11.0"; Tag = "v1.11.0"; Repository = "OZO-PowerShell-Module" }
-    OZOLogger = [PSCustomObject]@{ Version = "1.2.1"; Tag = "v1.2.1"; Repository = "OZOLogger-PowerShell-Module" }
+    OZOLogger = [PSCustomObject]@{ Version = "1.2.2"; Tag = "v1.2.2"; Repository = "OZOLogger-PowerShell-Module" }
     OZOFiles  = [PSCustomObject]@{ Version = "1.4.0"; Tag = "v1.4.0"; Repository = "OZOFiles-PowerShell-Module" }
 }
 

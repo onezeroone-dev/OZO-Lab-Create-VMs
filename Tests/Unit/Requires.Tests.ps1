@@ -28,14 +28,14 @@ BeforeAll {
     }
     # The fake OZOLogger's New-OZOLogger prints each message as "LOG <level>: <message>", so the tests can read the script's log; it has the pinned version, so #Requires accepts it in place of the real one
     $LoggerBody = 'Function New-OZOLogger { $Logger = [PSCustomObject]@{}; $Logger | Add-Member -MemberType ScriptMethod -Name Write -Value { Param ([String]$Message, [String]$Level) [Console]::WriteLine("LOG " + $Level + ": " + $Message) }; $Logger }'
-    $script:LoggerFolder = New-FakeModule -Folder "Logger" -Name "OZOLogger" -Version "1.2.1" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $LoggerBody
-    $script:LoggerBase = Join-Path -Path $script:LoggerFolder -ChildPath "OZOLogger\1.2.1"
-    # Create fakes just above and just below each pinned version, with the modules' real GUIDs. The newer ones, and the older OZO and OZOFiles (the minimums up to 1.0.2), are versions the 1.0.2 script accepted, so RQ3 and RQ5 fail on it
+    $script:LoggerFolder = New-FakeModule -Folder "Logger" -Name "OZOLogger" -Version "1.2.2" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $LoggerBody
+    $script:LoggerBase = Join-Path -Path $script:LoggerFolder -ChildPath "OZOLogger\1.2.2"
+    # Create fakes just above and just below each pinned version, with the modules' real GUIDs; the 1.0.2 script accepted all of them (the older ones were its minimums), so RQ3 and RQ5 fail on it
     $script:OtherFolder = @{
         "OZO Newer"       = New-FakeModule -Folder "NewerOZO" -Name "OZO" -Version "1.11.1" -Guid "c3ef00b7-bd75-482f-bbe1-9291799943b9" -Body 'Function Get-OZOFakeNewer { "newer" }'
         "OZO Older"       = New-FakeModule -Folder "OlderOZO" -Name "OZO" -Version "1.10.0" -Guid "c3ef00b7-bd75-482f-bbe1-9291799943b9" -Body 'Function Get-OZOFakeOlder { "older" }'
-        "OZOLogger Newer" = New-FakeModule -Folder "NewerOZOLogger" -Name "OZOLogger" -Version "1.2.2" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $LoggerBody
-        "OZOLogger Older" = New-FakeModule -Folder "OlderOZOLogger" -Name "OZOLogger" -Version "1.2.0" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $LoggerBody
+        "OZOLogger Newer" = New-FakeModule -Folder "NewerOZOLogger" -Name "OZOLogger" -Version "1.2.3" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $LoggerBody
+        "OZOLogger Older" = New-FakeModule -Folder "OlderOZOLogger" -Name "OZOLogger" -Version "1.2.1" -Guid "bfac40de-f4c1-4607-b0e6-ebd1ce8ca9a3" -Body $LoggerBody
         "OZOFiles Newer"  = New-FakeModule -Folder "NewerOZOFiles" -Name "OZOFiles" -Version "1.4.1" -Guid "dbf0be63-db6e-44cd-bed5-57460b52b64f" -Body 'Function Test-OZOPath { $true }'
         "OZOFiles Older"  = New-FakeModule -Folder "OlderOZOFiles" -Name "OZOFiles" -Version "1.3.0" -Guid "dbf0be63-db6e-44cd-bed5-57460b52b64f" -Body 'Function Test-OZOPath { $true }'
     }
@@ -158,7 +158,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $script:GoodModuleLines = @(
             ("STUB MODULE OZO 1.11.0 " + $script:ExactBase["OZO"]),
             ("STUB MODULE OZOFiles 1.4.0 " + $script:ExactBase["OZOFiles"]),
-            ("STUB MODULE OZOLogger 1.2.1 " + $script:LoggerBase)
+            ("STUB MODULE OZOLogger 1.2.2 " + $script:LoggerBase)
         )
     }
     BeforeEach {
@@ -190,9 +190,9 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         @{ Name = "OZO"; Exact = "1.11.0"; Other = "Newer"; Present = "only the newer 1.11.1 is there"; Before = "ran with the newer one" }
         @{ Name = "OZO"; Exact = "1.11.0"; Other = "Older"; Present = "only the older 1.10.0 is there"; Before = "ran with the older one" }
         @{ Name = "OZO"; Exact = "1.11.0"; Other = "None"; Present = "no version is there"; Before = "refused too" }
-        @{ Name = "OZOLogger"; Exact = "1.2.1"; Other = "Newer"; Present = "only the newer 1.2.2 is there"; Before = "ran with the newer one" }
-        @{ Name = "OZOLogger"; Exact = "1.2.1"; Other = "Older"; Present = "only the older 1.2.0 is there"; Before = "refused too" }
-        @{ Name = "OZOLogger"; Exact = "1.2.1"; Other = "None"; Present = "no version is there"; Before = "refused too" }
+        @{ Name = "OZOLogger"; Exact = "1.2.2"; Other = "Newer"; Present = "only the newer 1.2.3 is there"; Before = "ran with the newer one" }
+        @{ Name = "OZOLogger"; Exact = "1.2.2"; Other = "Older"; Present = "only the older 1.2.1 is there"; Before = "ran with the older one" }
+        @{ Name = "OZOLogger"; Exact = "1.2.2"; Other = "None"; Present = "no version is there"; Before = "refused too" }
         @{ Name = "OZOFiles"; Exact = "1.4.0"; Other = "Newer"; Present = "only the newer 1.4.1 is there"; Before = "ran with the newer one" }
         @{ Name = "OZOFiles"; Exact = "1.4.0"; Other = "Older"; Present = "only the older 1.3.0 is there"; Before = "ran with the older one" }
         @{ Name = "OZOFiles"; Exact = "1.4.0"; Other = "None"; Present = "no version is there"; Before = "refused too" }
@@ -260,7 +260,7 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         Get-LoadedModuleLine -Run $Run | Should -Be @(
             ("STUB MODULE OZO 1.11.0 " + $script:ExactBase["OZO"]),
             ("STUB MODULE OZOFiles 1.4.0 " + $script:ExactBase["OZOFiles"]),
-            ("STUB MODULE OZOLogger 1.2.1 " + $script:ExactBase["OZOLogger"])
+            ("STUB MODULE OZOLogger 1.2.2 " + $script:ExactBase["OZOLogger"])
         )
         # The real OZOLogger ran and reached the event stub, not the fake logger and not the event log
         $Run.Out | Should -Not -Match "(?m)^LOG "

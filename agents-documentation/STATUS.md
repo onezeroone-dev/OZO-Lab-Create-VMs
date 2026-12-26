@@ -1,6 +1,6 @@
 # Status
 
-Last handoff: 2026-12-26 (1.0.3 built on `development`: exact module versions, D29; not released)
+Last handoff: 2026-12-26, third session (1.0.3 ready on `development`: OZOLogger pin 1.2.2, D31; Contesta green with gaps, sound; waits for the human's go)
 
 **Released: v1.0.2** (2026-12-19, PR #3, merge `35bc783`,
 https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2).
@@ -35,18 +35,11 @@ None.
 
 ## Next steps
 
-**Second session of 2026-12-26 (committed and pushed on `development`, not released; Contesta hasn't run this state):** Pshelly fixed `-VHDXDir` given a file (D30; the first open question below is answered) and closed Contesta's low test findings: the skip rule is tested (her mutant dies), white space is flattened before the 5.1 message is matched, the runner exits 1 on any failure, new `Tests/Unit/Runner.Tests.ps1`. Her runs: 427 passed, 9 skipped, exit 0 on 7 and 64-bit 5.1; from 32-bit 5.1 `Requires.Tests.ps1` 50 passed, 0 skipped (the nine 5.1 refusal tests ran); PSSA 0. Not covered: RQ3's own skip line (`Tests/Unit/Requires.Tests.ps1:211`).
+**1.0.3 is built on `development` and ready to release (2026-12-26, third session); it waits for the human's go.** It holds: exact module versions, OZO 1.11.0, OZOLogger **1.2.2** and OZOFiles 1.4.0 (DECISIONS.md, D29 and D31); a file given as `-VHDXDir` is refused (D30); GPL-3.0-only; the copyright year and the newest-first CHANGELOG queued since 2026-12-19. The README relies on `Install-Script`, has one PSResourceGet sentence (plan decision 10) and says a file given as `-VHDXDir` is refused. The human confirmed that the test runner exits 1 on any failure, not the failure count. **Contesta's official run: green with gaps, and sound** (2026-12-26): 430 passed, 6 skipped, exit 0 on 7 and 64-bit 5.1; `Requires.Tests.ps1` from 32-bit 5.1 50 passed, 0 skipped (all nine refusal cases ran); PSSA 0; mutants in LOG.md; none of her three low gaps blocks the release. Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-create-vms-1.0.3-pin-1.2.2.md`. The six skips are the OZO and OZOFiles 5.1 refusal cases: those exact versions are installed for all users on `ZA-XPS-8940`. OZOLogger 1.2.2 is not installed there, so its refusal cases run; once it is, the count is 9. After her run the consultant corrected one comment in `Tests/Unit/Script.Tests.ps1` (her note N2; comment only, the file parses, no rerun).
 
-- **For the human to confirm:** the runner's exit code is 1, not the failure count (developer tooling, not in the Gallery package; README and help updated).
-- **For Commela:** the new error "The VHDX folder '<path>' is a file, not a folder." and the CHANGELOG row; whether help and README ("checks that the VHDX folder is writable") should mention the file refusal.
-- **Next, in order** (plan `~/Git/Orchestrator/claude/plans/ozo-lab-exact-module-versions-plan-1.md`, decisions 8 to 10, steps 4a and 4b): OZOLogger 1.2.2 is released and published; then Pshelly moves the OZOLogger pin from 1.2.1 to **1.2.2** here (the human, 2026-12-26; every place is listed in her report in the session log below, and the tests' "newer" and "older" fakes move up with it); Commela adds one PSResourceGet troubleshooting sentence to the README (`Install-PSResource -Name <script> -Reinstall`; no `Update-Script`) and reads the new comments; a new Contesta makes the official run on 7, 64-bit 5.1 and 32-bit 5.1; then the release, on the human's go. Text below that names OZOLogger 1.2.1 as the pin, or lists these findings as open, is superseded by this block.
-- **THREAT-MODEL.md** now says what the exact pin limits and doesn't (PaulBlart's wording, `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-implement-prerequisites-1.0.1-to-1.0.5.md`); Commela hasn't read it yet.
-
-**1.0.3 is built, committed and pushed on `development` (2026-12-26), not released.** Exact module versions (DECISIONS.md, D29); the README relies on `Install-Script`. Tests: 401 passed, 9 skipped, exit 0 on 7 and 5.1; PSSA 0. **Contesta: green with gaps** (2026-12-26): the nine 5.1 refusal tests have never executed on this host; no test passes a file as `-VHDXDir`. Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-create-vms-1.0.3.md`.
-
-- **Release 1.0.3** (`merge-release`, then the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.1]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Waits for the human. Plan: `~/Git/Orchestrator/claude/plans/ozo-lab-exact-module-versions-plan-1.md`, step 7.
-- **Before or after release:** Close the 5.1 gap from 32-bit 5.1 (as in Customize-ISOs), Contesta. Pshelly, low: test the skip rule (mutant `-eq` to `-ge` survived, `Tests/Unit/Requires.Tests.ps1:105-116`); flatten white space before matching the 5.1 message (`:197`, Inferred); `Tests/Invoke-UnitTests.ps1:324` uncapped exit count; `KNOWLEDGE.md:12,18,21` stale.
-- **THREAT-MODEL.md** still says exact versions are "not built": reword after PaulBlart checks what the pin buys (plan step 5; it rides with his queued Implement-Prerequisites review).
+- **Release 1.0.3** (`merge-release` on the human's go; the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.2]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Then the clean-VM install from the real Gallery (`~/Git/Orchestrator/claude/global-projects/ozo-lab/STATUS.md`, step 8).
+- **After the release, Pshelly, low (Contesta F1 to F3):** F1, RQ3's own skip line in `Tests/Unit/Requires.Tests.ps1` (about `:210`) is unguarded: her mutant K2 (skip always) passed with 18 skips. F2, nothing asserts that the writability check is not run for a file (`Tests/Unit/Create.Tests.ps1:320-339`; her mutant V5 survived): add `Should -Invoke Test-OZOPath -Times 0 -Exactly`. F3, Inferred: `Create.Tests.ps1:333` reads `$LASTEXITCODE` with no reset before the call.
+- **Optional (Commela's suggestions, not taken):** the file refusal in `.PARAMETER VHDXDir`; D30's "Left over" (a wildcard `-VHDXDir` that matches a file still passes, Inferred) as a README *Known issues* line.
 
 
 **From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
@@ -91,6 +84,4 @@ None.
 
 ## Open questions
 
-- **Medium left unfixed: for review (the human).** With OZOFiles 1.4.0, `Test-OZOPath -Writable` returns True for an existing file, so `-VHDXDir` pointing at a file passes the check at `ozo-lab-create-vms.ps1:407` and fails later (the later failure is Inferred, not run; Contesta: no test covers it). Operators already on OZOFiles 1.4.0 have this today. Recommendation: add a folder check with a test in 1.0.3, before release. Waiting on it: nothing else.
-- **OZOLogger 1.2.1 is GPL-2.0-only** while this script is GPL-3.0-only (Lawra: not a blocker, the case settled 2026-12-21; the exact pin holds the mix until a GPL-3.0-only OZOLogger is released and the pins move). Recommendation: queue that OZOLogger release.
 None; the last ones are answered in D25 and D26.

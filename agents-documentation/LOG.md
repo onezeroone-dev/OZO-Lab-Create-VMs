@@ -1,5 +1,13 @@
 # Session log
 
+## 2026-12-26, third session (OZOLogger pin 1.2.2; Contesta's official run)
+
+Agents: the consultant, Pshelly (pin move), Commela (README, CHANGELOG, comments, DECISIONS wording; the error text read and kept), Contesta (official run and audit).
+- Pshelly: OZOLogger pin 1.2.1 to 1.2.2 (D31); the tests' tag list, newer fake 1.2.3, older fake 1.2.1 (a version 1.0.2 accepted, so one RQ3 title changed); the CHANGELOG row's "accepted" sentence corrected. A stale tag beside the new version failed `Script.Tests.ps1:52` on her first run, as it should.
+- Commela: one PSResourceGet sentence in the README (proven on PowerShell 7 with PSResourceGet 1.2.1 only); the README now says a file given as `-VHDXDir` is refused; "Superseded in part" on D29.
+- The human: the runner's exit 1 on any failure is confirmed; no "start a new PowerShell window" sentence in the README.
+- Contesta: green with gaps, sound. 430 passed, 6 skipped on 7 and 64-bit 5.1; 50, 0 skipped from 32-bit; PSSA 0. Killed or failing as they should: O1 (script from before D30), V1 (file check off), V2b (require a folder), V3 (message), V4 (`$Return` not set), P1 (line 2 back to 1.2.1), P2 (`.NOTES` stale), P3a (pin table back to 1.2.1), P4 (fake logger stale), P5 (newer fake stale), P8 (RQ3 `Exact` stale), M1 (the whole 1.0.2 line), K1 (skip rule `-eq` to `-ge`, the earlier survivor), R1 to R3 (runner). P3b (stale tag) fails loudly; P1r (a failing run through the runner) exits 1; B0 (baseline) exits 0. Survived: V5 (`ElseIf` to `If`, F2), K2 (skip always, F1), P6 (older fake left at 1.2.0, equivalent).
+
 ## 2026-12-26, second session (test findings; OZOLogger 1.2.2 first)
 
 Agents: the consultant, Pshelly (`-VHDXDir` fix, low test findings).

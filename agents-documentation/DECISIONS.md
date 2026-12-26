@@ -207,6 +207,8 @@ Approved by the human on 2026-12-10; details marked (Pshelly) were chosen while 
 - **OZOLogger is listed ahead of OZOFiles** so OZOFiles' own minimum is met by the exact logger and one logger loads (Pshelly's design; mutants prove the order is tested).
 - **Independent, for review:** `.NOTES` names the exact versions (the script changes with every pin anyway, and `Get-Help` is the only place a 5.1 operator can read the version the refusal leaves out; alternative: version-free like the README). The README troubleshooting entry gives `Install-Script -Name <script> -Force` only; PSResourceGet's `Install-PSResource -Reinstall` and `Update-Script` are not mentioned (alternative: add a sentence; parked in STATUS). The lead-in before the shared requirements sentences differs slightly between the three READMEs.
 - **GPL-3.0-only from 1.0.3** (the human's standing default, `knowledge/copyright-and-licensing.md`); 1.0.2 and earlier keep GPL-2.0-only. This supersedes D5 from 1.0.3. LICENSE equals Customize-ISOs' and gnu.org's text by hash. Lawra: fit to release (2026-12-26). D28's "not built" is now built on `development`.
+- **Superseded in part by D31:** the OZOLogger pin is 1.2.2, not 1.2.1. The rest stands.
+- **Answered since (the human, plan decision 10, 2026-12-26):** the README troubleshooting entry now has one PSResourceGet sentence (`Install-PSResource -Name <script> -Reinstall`); `Update-Script` stays unmentioned.
 
 ## D30: A file given as `-VHDXDir` is refused at the host checks (1.0.3, 2026-12-26, the human)
 
@@ -215,4 +217,13 @@ Approved by the human on 2026-12-10; details marked (Pshelly) were chosen while 
 - **How (Pshelly):** `Test-Path -LiteralPath -PathType Leaf`, so only a file is refused. A folder, a junction to a folder, a UNC folder and a path that doesn't exist behave as before, the last with its old message "does not exist or is not writable". The writability check is not run for a file.
 - **Left over:** a `-VHDXDir` with wildcard characters that match a file still passes (Inferred); a symbolic link to a file is refused as a file (Inferred, untested).
 - **Tests:** RQ7 and the Create test "creates nothing when -VHDXDir is a file"; mutants A0 and A1 killed.
-- **Also decided that day:** the OZOLogger pin moves to 1.2.2, GPL-3.0-only, released first (the plan's decision 8); the test runner exits 1 on any failure, not the failure count (the consultant's brief; for the human to confirm).
+- **Also decided that day:** the OZOLogger pin moves to 1.2.2, GPL-3.0-only, released first (the plan's decision 8); the test runner exits 1 on any failure, not the failure count (the consultant's brief; the human confirmed it on 2026-12-26).
+
+## D31: The OZOLogger pin is 1.2.2 (2026-12-26, the human; the plan's decision 8)
+
+- **Decided by the human:** OZOLogger 1.2.2 (GPL-3.0-only) was released first, and the script requires it by `RequiredVersion` in place of 1.2.1. This replaces the OZOLogger half of D29. OZO 1.11.0 and OZOFiles 1.4.0 stay, and so does the order (OZOLogger ahead of OZOFiles). The script version stays 1.0.3, which isn't released yet.
+- **Why:** the pinned logger is then GPL-3.0-only like the script, which ends the mismatch Lawra noted (a GPL-3.0-only script requiring a GPL-2.0-only logger); and 1.2.2 carries the truncation fix.
+- **Cost:** one more release (OZOLogger 1.2.2) before the three script releases.
+- **Not repeated:** the lab-VM install test. Only a version value changes; the clean-VM `Install-Script` from the real Gallery after release covers the new value.
+- **Built (Pshelly):** the `#Requires` line and `.NOTES`; the tests take OZOLogger from Git tag `v1.2.2`, and the fakes one version above and below are 1.2.3 and 1.2.1; the CHANGELOG's unreleased 1.0.3 row. No other script logic changed.
+- **Changes on this host:** OZOLogger 1.2.1 is installed for all users and 1.2.2 isn't, so the three OZOLogger refusal cases (RQ3) now run on 64-bit Windows PowerShell 5.1 here; the six OZO and OZOFiles cases still skip there (KNOWLEDGE.md).

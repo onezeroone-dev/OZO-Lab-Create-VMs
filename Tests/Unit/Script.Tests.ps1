@@ -29,12 +29,12 @@ Describe "Script file" {
     It "spells every return keyword in lowercase" {
         @($script:Tokens | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Return -and $_.Text -cne "return" }).Count | Should -Be 0
     }
-    It "requires elevation, Windows PowerShell 5.1 or later, and exactly OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, in that order (1.0.3)" {
+    It "requires elevation, Windows PowerShell 5.1 or later, and exactly OZO 1.11.0, OZOLogger 1.2.2 and OZOFiles 1.4.0, in that order (1.0.3)" {
         $Requirements = $script:Ast.ScriptRequirements
         $Requirements.IsElevationRequired | Should -BeTrue
         $Requirements.RequiredPSVersion | Should -Be ([Version]"5.1")
         # RequiredVersion is the exact version; OZOLogger comes before OZOFiles, so OZOFiles' own OZOLogger minimum is met by the exact OZOLogger and no second one is loaded
-        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.RequiredVersion }) | Should -Be @("OZO 1.11.0", "OZOLogger 1.2.1", "OZOFiles 1.4.0")
+        @($Requirements.RequiredModules | ForEach-Object { $_.Name + " " + $_.RequiredVersion }) | Should -Be @("OZO 1.11.0", "OZOLogger 1.2.2", "OZOFiles 1.4.0")
         # No entry has a minimum or a maximum, which would make a range of it, or a GUID
         ForEach ($Module in $Requirements.RequiredModules) {
             $Module.Version | Should -BeNullOrEmpty -Because $Module.Name
@@ -44,12 +44,12 @@ Describe "Script file" {
         # The whole line, as the three OZO Lab host scripts share it
         $ModuleLines = @(Get-Content -LiteralPath $script:ScriptPath | Where-Object { $_ -match '^#Requires\s+-Modules\b' })
         $ModuleLines.Count | Should -Be 1
-        $ModuleLines[0] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.1"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}'
+        $ModuleLines[0] | Should -BeExactly '#Requires -Modules @{ModuleName="OZO";RequiredVersion="1.11.0"},@{ModuleName="OZOLogger";RequiredVersion="1.2.2"},@{ModuleName="OZOFiles";RequiredVersion="1.4.0"}'
         (Get-Content -LiteralPath $script:ScriptPath)[1] | Should -BeExactly $ModuleLines[0]
     }
-    It "is tested against the same module versions that it requires: the tests' tag list names OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0, in the #Requires order (1.0.3)" {
-        # OZOTestDoubles.ps1 takes each module from the Git tag in this list; a pin that moves in the script only, or in the list only, fails here
-        @($script:OZOPinnedModule.Keys | ForEach-Object { $_ + " " + $script:OZOPinnedModule[$_].Version + " " + $script:OZOPinnedModule[$_].Tag }) | Should -Be @("OZO 1.11.0 v1.11.0", "OZOLogger 1.2.1 v1.2.1", "OZOFiles 1.4.0 v1.4.0")
+    It "is tested against the same module versions that it requires: the tests' tag list names OZO 1.11.0, OZOLogger 1.2.2 and OZOFiles 1.4.0, in the #Requires order (1.0.3)" {
+        # OZOTestDoubles.ps1 takes each module from the Git tag in this list; a pin that moves in the list only fails here, and one that moves in the script only fails in the test above
+        @($script:OZOPinnedModule.Keys | ForEach-Object { $_ + " " + $script:OZOPinnedModule[$_].Version + " " + $script:OZOPinnedModule[$_].Tag }) | Should -Be @("OZO 1.11.0 v1.11.0", "OZOLogger 1.2.2 v1.2.2", "OZOFiles 1.4.0 v1.4.0")
         # The modules loaded in this session are those versions, from the tagged copies
         ForEach ($ModuleName in @("OZO", "OZOLogger", "OZOFiles")) {
             $Loaded = @(Get-Module -Name $ModuleName)
@@ -228,7 +228,7 @@ Describe "Parameters and help" {
     }
     It "says in .NOTES exactly which module versions the script requires, never 'or later' (1.0.3)" {
         $Notes = ($script:Help.alertSet | Out-String) -replace '\s+', ' '
-        $Notes | Should -Match ([Regex]::Escape("It requires exactly these module versions: OZO 1.11.0, OZOLogger 1.2.1 and OZOFiles 1.4.0."))
+        $Notes | Should -Match ([Regex]::Escape("It requires exactly these module versions: OZO 1.11.0, OZOLogger 1.2.2 and OZOFiles 1.4.0."))
         $Notes | Should -Not -Match 'or later'
         # No other version of the three modules is named anywhere in the help
         $script:Text.Substring(0, $script:Text.IndexOf("# Parameters")) | Should -Not -Match '1\.10\.0|1\.3\.0'

@@ -281,7 +281,7 @@ The script also writes its progress, warnings and errors through OZOLogger. Whic
 
 ## Notes
 - Run the script in an Administrator PowerShell session. It declares `#Requires -RunAsAdministrator`, so it won't start in a session that isn't elevated.
-- The host checks run first: the Hyper-V feature is enabled, the switch exists and the VHDX folder is writable. Every problem is reported at once, and if any check fails, nothing is created. Each VM is then checked on its own: its ISO must exist, and none of its VHDX files may exist yet. The script never overwrites or deletes a VHDX file that it didn't create in that run.
+- The host checks run first: the Hyper-V feature is enabled, the switch exists and the VHDX folder exists and is writable (a file given as `-VHDXDir` is refused). Every problem is reported at once, and if any check fails, nothing is created. Each VM is then checked on its own: its ISO must exist, and none of its VHDX files may exist yet. The script never overwrites or deletes a VHDX file that it didn't create in that run.
 - The writability check creates and deletes a temporary file in the VHDX folder. It does this even with `-WhatIf`, so `-WhatIf` can report a folder that can't be written to.
 - An ISO whose path you don't give may be refused because it's a link, or logged as downloaded; see [Where the script looks for the ISOs](#where-the-script-looks-for-the-isos).
 - With `-Confirm`, the script asks once for each VM that passed its checks.
@@ -291,7 +291,7 @@ The script also writes its progress, warnings and errors through OZOLogger. Whic
 - KVM nested inside Hyper-V isn't supported by Microsoft (see [Why these settings](#why-these-settings)). On the lab host it works, but a KVM guest can stop responding early in its boot unless its `tsc-deadline` processor feature is off: with `virt-install`, use `--cpu host-passthrough,disable=tsc-deadline`.
 
 ### Troubleshooting
-**The script says that modules are missing.** The script starts only with the exact module versions it requires. Windows PowerShell 5.1 says only that a module such as OZO is missing, even when a newer version is installed; PowerShell 7 also names the version. Run `Install-Script -Name ozo-lab-create-vms -Force` in the same PowerShell you run the script in (Windows PowerShell 5.1 or PowerShell 7). Running `Install-Script` again without `-Force` doesn't install missing modules.
+**The script says that modules are missing.** The script starts only with the exact module versions it requires. Windows PowerShell 5.1 says only that a module such as OZO is missing, even when a newer version is installed; PowerShell 7 also names the version. Run `Install-Script -Name ozo-lab-create-vms -Force` in the same PowerShell you run the script in (Windows PowerShell 5.1 or PowerShell 7). Running `Install-Script` again without `-Force` doesn't install missing modules. If you use PSResourceGet (the `Install-PSResource` command) instead of `Install-Script`, run `Install-PSResource -Name ozo-lab-create-vms -Reinstall`, which installs the required modules.
 
 ## Upgrading from the earlier scripts
 This script replaces two earlier scripts. `ozo-ad-lab-create-vms` stays on the PowerShell Gallery unchanged and is no longer maintained; `ozo-linux-lab-create-vms` was never published there.
@@ -321,7 +321,7 @@ pwsh -NoProfile -File .\Tests\Invoke-UnitTests.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Invoke-UnitTests.ps1
 ```
 
-The test script exits with `0` only when the whole run passed. Otherwise it exits with `1`, so a test file that fails to load also fails the run. It writes a warning for each skipped test; skipped tests don't change the exit code. The tests that check that Windows PowerShell 5.1 refuses to start without the exact module versions are skipped on a computer that has those versions installed for all users, because Windows PowerShell 5.1 always finds them there. In an elevated session, it refuses to run and exits with `1`. Add `-Output Detailed` to list every test. To install Pester, run `Install-Module -Name Pester -Scope CurrentUser -Force -SkipPublisherCheck`; `-Force` installs it beside the Pester 3.4.0 that ships with Windows.
+The test script exits with `0` only when the whole run passed. Otherwise it exits with `1`, so a test file that fails to load also fails the run. It writes a warning for each skipped test; skipped tests don't change the exit code. The tests that check that Windows PowerShell 5.1 refuses to start without the exact module versions are skipped on a computer that has those versions installed for all users, because Windows PowerShell 5.1 always finds them there. In an elevated session, the test script refuses to run and exits with `1`. Add `-Output Detailed` to list every test. To install Pester, run `Install-Module -Name Pester -Scope CurrentUser -Force -SkipPublisherCheck`; `-Force` installs it beside the Pester 3.4.0 that ships with Windows.
 
 To check the code with [PSScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview), run:
 

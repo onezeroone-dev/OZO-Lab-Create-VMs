@@ -2,6 +2,27 @@
 
 Finished work moved out of STATUS.md so that resuming reads less. Newest snapshot first; each is verbatim.
 
+## 2026-12-26, third session: finished text moved out of STATUS.md
+
+The pin moved to OZOLogger 1.2.2, the findings below were closed, and Contesta made the official run; this is the text STATUS.md held before, verbatim.
+
+**Second session of 2026-12-26 (committed and pushed on `development`, not released; Contesta hasn't run this state):** Pshelly fixed `-VHDXDir` given a file (D30; the first open question below is answered) and closed Contesta's low test findings: the skip rule is tested (her mutant dies), white space is flattened before the 5.1 message is matched, the runner exits 1 on any failure, new `Tests/Unit/Runner.Tests.ps1`. Her runs: 427 passed, 9 skipped, exit 0 on 7 and 64-bit 5.1; from 32-bit 5.1 `Requires.Tests.ps1` 50 passed, 0 skipped (the nine 5.1 refusal tests ran); PSSA 0. Not covered: RQ3's own skip line (`Tests/Unit/Requires.Tests.ps1:211`).
+
+- **For the human to confirm:** the runner's exit code is 1, not the failure count (developer tooling, not in the Gallery package; README and help updated).
+- **For Commela:** the new error "The VHDX folder '<path>' is a file, not a folder." and the CHANGELOG row; whether help and README ("checks that the VHDX folder is writable") should mention the file refusal.
+- **Next, in order** (plan `~/Git/Orchestrator/claude/plans/ozo-lab-exact-module-versions-plan-1.md`, decisions 8 to 10, steps 4a and 4b): OZOLogger 1.2.2 is released and published; then Pshelly moves the OZOLogger pin from 1.2.1 to **1.2.2** here (the human, 2026-12-26; every place is listed in her report in the session log below, and the tests' "newer" and "older" fakes move up with it); Commela adds one PSResourceGet troubleshooting sentence to the README (`Install-PSResource -Name <script> -Reinstall`; no `Update-Script`) and reads the new comments; a new Contesta makes the official run on 7, 64-bit 5.1 and 32-bit 5.1; then the release, on the human's go. Text below that names OZOLogger 1.2.1 as the pin, or lists these findings as open, is superseded by this block.
+- **THREAT-MODEL.md** now says what the exact pin limits and doesn't (PaulBlart's wording, `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-implement-prerequisites-1.0.1-to-1.0.5.md`); Commela hasn't read it yet.
+
+**1.0.3 is built, committed and pushed on `development` (2026-12-26), not released.** Exact module versions (DECISIONS.md, D29); the README relies on `Install-Script`. Tests: 401 passed, 9 skipped, exit 0 on 7 and 5.1; PSSA 0. **Contesta: green with gaps** (2026-12-26): the nine 5.1 refusal tests have never executed on this host; no test passes a file as `-VHDXDir`. Report: `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-create-vms-1.0.3.md`.
+
+- **Release 1.0.3** (`merge-release`, then the human publishes; the consultant verifies the package: dependencies `[1.11.0]`, `[1.2.1]`, `[1.4.0]`, also spelled `[1.11.0, 1.11.0]`; signature; script equal to the tag). Waits for the human. Plan: `~/Git/Orchestrator/claude/plans/ozo-lab-exact-module-versions-plan-1.md`, step 7.
+- **Before or after release:** Close the 5.1 gap from 32-bit 5.1 (as in Customize-ISOs), Contesta. Pshelly, low: test the skip rule (mutant `-eq` to `-ge` survived, `Tests/Unit/Requires.Tests.ps1:105-116`); flatten white space before matching the 5.1 message (`:197`, Inferred); `Tests/Invoke-UnitTests.ps1:324` uncapped exit count; `KNOWLEDGE.md:12,18,21` stale.
+- **THREAT-MODEL.md** still says exact versions are "not built": reword after PaulBlart checks what the pin buys (plan step 5; it rides with his queued Implement-Prerequisites review).
+
+- **Medium left unfixed: for review (the human).** With OZOFiles 1.4.0, `Test-OZOPath -Writable` returns True for an existing file, so `-VHDXDir` pointing at a file passes the check at `ozo-lab-create-vms.ps1:407` and fails later (the later failure is Inferred, not run; Contesta: no test covers it). Operators already on OZOFiles 1.4.0 have this today. Recommendation: add a folder check with a test in 1.0.3, before release. Waiting on it: nothing else.
+
+- **OZOLogger 1.2.1 is GPL-2.0-only** while this script is GPL-3.0-only (Lawra: not a blocker, the case settled 2026-12-21; the exact pin holds the mix until a GPL-3.0-only OZOLogger is released and the pins move). Recommendation: queue that OZOLogger release.
+
 ## 2026-12-26: finished text moved out of STATUS.md (housekeeping)
 
 ### The v1.0.1 release
