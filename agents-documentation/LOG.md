@@ -1,5 +1,12 @@
 # Session log
 
+## 2026-12-26 (consultant: member threat model agreed)
+
+- Agents: the consultant; PaulBlart (drafted the file and its report earlier the same day).
+- The member threat model agreed with the human, choice by choice (D28): tier Published; two accepted-risk rows with agreed reopening conditions; D25's I1, I3 and F3 moved out of the table.
+- The human decided exact module versions for every OZO Lab script (not built).
+- Documentation only: no code changed, no suite run. The new file is ASCII; links checked.
+
 ## 2026-12-23 (tests: no exact module version pins)
 
 Agents: the consultant, Pshelly (fix), Contesta (audit and official run).

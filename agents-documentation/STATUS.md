@@ -6,7 +6,7 @@ consolidation Phase 4. **On the PowerShell Gallery, signed and verified**
 tool's `-VerifyOnly` says Verified, and the consultant's nupkg check passed
 (id, version, Valid Sectigo signature with timestamp, script equal to the tag).
 
-Last handoff: 2026-12-19
+Last handoff: 2026-12-26 (the member threat model agreed, [THREAT-MODEL.md](THREAT-MODEL.md); documentation only)
 
 **Released: v1.0.2** (2026-12-19, PR #3, merge `35bc783`,
 https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.2).
@@ -71,6 +71,13 @@ equivalent, unelevated. Details in [KNOWLEDGE.md](KNOWLEDGE.md).
 None.
 
 ## Next steps
+
+**From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
+
+- **Exact module versions (the human, 2026-12-26; not built).** `#Requires` names OZO, OZOFiles and OZOLogger by minimum version; the human decided every OZO Lab script requires exact versions (DECISIONS.md, D28; [THREAT-MODEL.md](THREAT-MODEL.md), "In scope"). Open until built. Pshelly first says what else the change does and whether a narrower one exists (`security-reviews.md`, section 4). Known costs: an operator who has only a newer module version is refused at start (a break for existing callers: the human's yes on the design is needed), a script release for each module release the script should get, new README install commands, and this repo's `#Requires` tests. One design for the three scripts: the OZO Lab global `STATUS.md`, step 8.
+- **Commela:** match `SECURITY.md` to the agreed [THREAT-MODEL.md](THREAT-MODEL.md) (agreed 2026-12-26). The points to check are in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-create-vms-member-model.md`, "For Commela".
+- **For the next security review:** restate or drop A1 (informational) and A2 (low) from the review of 2026-12-10; LOG.md records them as accepted, without their text. The report's "For the next review" list (hard links, the permission Hyper-V adds, integration services, `Test-Path` after the link check) goes in the brief.
+- **Record slips to fix (documentation only):** D15's "Open: Linny to confirm" was answered (guards stay On); D4's "Revisit if" has no verdict on record.
 
 1. **Done 2026-12-19:** 1.0.2 published and verified. **Gap, not
    blocking:** RQ3 on 5.1 skips on `ZA-XPS-8940` (OZO and OZOFiles installed for
