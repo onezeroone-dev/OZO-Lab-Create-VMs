@@ -38,7 +38,7 @@ supersedes the old one, and note that in the old entry.
   - the lab wants one deliberate baseline checkpoint;
   - Microsoft's nested-virtualization page says MAC spoofing is needed for nested guests' routing;
   - `Test-OZOPath` lives in OZOFiles.
-- **Revisit if:** PaulBlart's lab security review objects to MAC spoofing.
+- **Revisit if:** PaulBlart's lab security review objects to MAC spoofing. **Noted 2026-12-26:** no verdict on MAC spoofing itself is on record. The review of 2026-12-05 names it in L7, whose fix was the guards (D15), and L7 is closed. D28 has the reopening conditions agreed since.
 - **Confirmed** by the human 2026-12-04: automatic checkpoints off and MAC spoofing on AlmaLinux are sound; no need to ask Linny.
 
 ## D5: GPL-2.0-only, copyright Andy Lievertz (2026-12-04)
@@ -108,7 +108,7 @@ supersedes the old one, and note that in the old entry.
 
 - **Decision:** VM sizes stay as they were (DC 1 vCPU, dynamic 512 MB-2 GB; client 2 vCPU, up to 4 GB). Every VM gets DHCP guard and router guard On except the DC, where they're Off (PaulBlart L7).
 - **Why:** The human: the lab likely runs on desktop-grade hardware. L7 stops lab VMs posing as DHCP servers or routers.
-- **Open:** Linny to confirm the guards are safe on `OZO Linux Lab AlmaLinux` with nested KVM and MAC spoofing; bridged nested guests running DHCP or routing would be blocked.
+- **Open:** Linny to confirm the guards are safe on `OZO Linux Lab AlmaLinux` with nested KVM and MAC spoofing; bridged nested guests running DHCP or routing would be blocked. **Answered 2026-12-05 (noted 2026-12-26):** Linny confirmed that the guards stay On for the AlmaLinux VM, and PaulBlart closed L7 (LOG.md, "2026-12-05 (OZO Lab rework, phase 2 step 3a)").
 
 ## D16: Version 2.0.0 (2026-12-05)
 

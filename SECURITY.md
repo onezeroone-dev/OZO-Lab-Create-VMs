@@ -11,6 +11,11 @@ Please report security problems privately, not in a public issue:
 
 Say which version you used, what you found and how to reproduce it. This is a one-person project maintained in spare time: reports are read and answered as soon as possible, but there's no guaranteed response time, and fixes come with no warranty (see [License](README.md#license)).
 
+## Attacks from accounts on the same computer
+On the computer that runs the lab's scripts, an attack from another account counts as a vulnerability when it works every time, with only a standard user's rights, through a path that such an account controls by default (for example, a folder it's allowed to create). It isn't treated as a vulnerability if it depends on winning a race, on the right to create symbolic links (or Developer Mode), or on code already running as an administrator or as the operator. Finding out whether a file exists, or stalling or failing a run, isn't treated as one either. The operator is the person who runs the lab's scripts; that includes their everyday account once it's in the Hyper-V Administrators group, which is close to full administrator access.
+
+The [threat model](agents-documentation/THREAT-MODEL.md) gives the details, and what else is in and out of scope. If you aren't sure whether something counts, report it.
+
 ## Risks accepted by design
 The VMs this script creates are for a disposable test lab. Some of their settings, including ones that the [OZO Lab](https://github.com/onezeroone-dev/OZO-Lab) installation ISOs make, would be unsafe anywhere else, and they're deliberate. Reports about these alone aren't treated as vulnerabilities:
 

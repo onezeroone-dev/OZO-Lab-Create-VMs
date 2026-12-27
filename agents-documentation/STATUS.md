@@ -45,11 +45,9 @@ None.
 - **Optional (Commela's suggestions, not taken):** the file refusal in `.PARAMETER VHDXDir`; D30's "Left over" (a wildcard `-VHDXDir` that matches a file still passes, Inferred) as a README *Known issues* line.
 
 
-**From the threat model session of 2026-12-26** (documentation only; these come before the numbered steps below):
+**Done 2026-12-26 (documentation only):** `SECURITY.md` matched to the agreed [THREAT-MODEL.md](THREAT-MODEL.md); the record slips from the threat model session fixed with dated notes.
 
-- **Commela:** match `SECURITY.md` to the agreed [THREAT-MODEL.md](THREAT-MODEL.md) (agreed 2026-12-26). The points to check are in `~/Git/Orchestrator/claude/reviews/2026-12-26-paulblart-ozo-lab-create-vms-member-model.md`, "For Commela".
 - **For the next security review:** restate or drop A1 (informational) and A2 (low) from the review of 2026-12-10; LOG.md records them as accepted, without their text. The report's "For the next review" list (hard links, the permission Hyper-V adds, integration services, `Test-Path` after the link check) goes in the brief.
-- **Record slips to fix (documentation only):** D15's "Open: Linny to confirm" was answered (guards stay On); D4's "Revisit if" has no verdict on record.
 
 1. **Optional:** the elevated Live set (`Tests\Live`; it creates and removes
    a throwaway VM; ask the human first).
