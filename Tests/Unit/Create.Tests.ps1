@@ -325,12 +325,16 @@ Describe "ozo-lab-create-vms -<Mode>" -ForEach @(
             $File = Join-Path -Path $script:Parameters.VHDXDir -ChildPath "OZO.Test.NotAFolder.txt"
             [System.IO.File]::WriteAllText($File, "keep me")
             $script:Parameters.VHDXDir = $File
+            # Reset the exit code, so the test sees only its own run's exit code; the test before this one leaves 1
+            $global:LASTEXITCODE = -1
             $Results = @(& $script:ScriptUnderTest @script:Parameters @Extra)
             $Results.Status | Should -Be @("Invalid", "Invalid")
             $Expected = "The VHDX folder '" + $File + "' is a file, not a folder."
             ForEach ($Result in $Results) { $Result.Messages | Should -Be @($Expected) }
             @(Get-OZOTestLogMessage -Level Error | Where-Object { $_ -ceq $Expected }).Count | Should -Be 1
             $LASTEXITCODE | Should -Be 1
+            # The writability check was not run for a file, so a file that can't be opened for writing gets this one error and not a second
+            Should -Invoke -CommandName Test-OZOPath -Times 0 -Exactly
             # The VMs were never listed, nothing was created and the file is as it was
             Should -Invoke -CommandName Get-VM -Times 0 -Exactly
             Should -Invoke -CommandName New-VM -Times 0 -Exactly

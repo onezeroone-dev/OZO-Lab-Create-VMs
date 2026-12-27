@@ -208,7 +208,14 @@ Describe "Module prerequisites and exit codes under #Requires, in a -File child 
         $Folders.Count | Should -Be $(If ($Other -eq "None") { 2 } Else { 3 })
         # Skip only when Get-SkipReason gives a reason (the SK tests below check that rule)
         $Reason = Get-SkipReason -Exe $script:Exe -ModuleFolders $Folders -Name $Name -Version $Exact
-        If ($Reason -ne "") { Set-ItResult -Skipped -Because $Reason; return }
+        # Determine if the case must be skipped
+        If ($Reason -ne "") {
+            # Prove the skip before taking it, so a case that could run fails and never skips: the reason is the rule's own, and it names no folder under the tests' own root, where only the other versions are
+            $Reason | Should -BeLike ($Name + " " + $Exact + " is installed where the child finds it: ?*")
+            $Reason | Should -Not -Match ([Regex]::Escape($script:Root))
+            Set-ItResult -Skipped -Because $Reason
+            return
+        }
         $Run = Invoke-Child -Exe $script:Exe -ModuleFolders $Folders
         # Nothing of the script ran: no module line, no log line, no stub
         $Run.Out | Should -Not -Match "(?m)^(LOG|STUB) "
