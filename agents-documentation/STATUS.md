@@ -1,6 +1,6 @@
 # Status
 
-Last handoff: 2026-12-26, fifth session (housekeeping only; before it, fourth session: v1.0.3 released, on the Gallery and verified; the install test from the real Gallery passed; Contesta's F1 to F3 closed, green and sound)
+Last handoff: 2026-12-26, sixth session (`SECURITY.md` matched to the agreed threat model; documentation only). Before it, fifth session (housekeeping only; before it, fourth session: v1.0.3 released, on the Gallery and verified; the install test from the real Gallery passed; Contesta's F1 to F3 closed, green and sound)
 
 **Released: v1.0.3** (2026-12-26, PR #4, merge `9460bbf`,
 https://github.com/onezeroone-dev/OZO-Lab-Create-VMs/releases/tag/v1.0.3;
@@ -15,8 +15,8 @@ for new OZO PowerShell scripts
 script is identical to `v1.0.3`): 430 passed, 6 skipped, exit 0 on 7.6.11 and
 64-bit 5.1; `Requires.Tests.ps1` from 32-bit 5.1 50 passed, 0 skipped; PSSA 0.
 The six skips are the OZO and OZOFiles 5.1 refusal cases, because those exact
-versions are installed for all users on `ZA-XPS-8940`; once OZOLogger 1.2.2 is
-too, the count is 9. Report:
+versions are installed for all users on `ZA-XPS-8940`. OZOLogger 1.2.2 is too
+since 2026-12-26, so expect 9 at the next run (not run yet). Report:
 `~/Git/Orchestrator/claude/reviews/2026-12-26-contesta-ozo-lab-create-vms-post-1.0.3-test-fixes.md`.
 
 **Earlier releases and build tests** (1.0.2, 1.0.1, the 2026-12-13 rebuild, D22 to
